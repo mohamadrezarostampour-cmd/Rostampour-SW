@@ -86,3 +86,10 @@ body.dark-theme{--teal:#6aa2ff;--nav:#07163d;--nav-2:#133a8a;}
 @keyframes spRays{to{transform:rotate(360deg)}}
 @keyframes spGlow{0%{opacity:0;transform:scale(.5)}60%{opacity:1}100%{opacity:.85;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#splash .sp-slab,#splash .sp-rays{animation:none!important}#splash .sp-name,#splash .sp-sub{animation-duration:.4s;animation-delay:0s}}
+
+/* ---- boot loader: no flash of login / "sign in first" while the session is being restored ---- */
+#bootLoad{display:none;position:fixed;inset:0;z-index:9000;align-items:center;justify-content:center;background:var(--bg,#e9f1fb)}
+html.booting #bootLoad{display:flex}
+html.booting #loginScreen{display:none!important}
+#bootLoad i{width:44px;height:44px;border-radius:50%;border:4px solid rgba(37,99,201,.18);border-top-color:#ff6f8b;border-right-color:#2563c9;animation:bootSpin .8s linear infinite}
+@keyframes bootSpin{to{transform:rotate(360deg)}}

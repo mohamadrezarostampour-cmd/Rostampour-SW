@@ -253,5 +253,5 @@ function applyNav(n) {
 }
 addEventListener('message', ev => { const d = ev.data || {}; if (d.rostampourNav) applyNav(d.rostampourNav); });
 onAuthStateChanged(auth, u => { if (u && Role.forUser(u)) { if (!S.ready) { S.ready = true; shell(); attach(); render(); try { parent.postMessage({ rostampourReady: 'meters' }, '*'); } catch (e) { } } } else { S.ready = false; unsubs.forEach(x => x()); unsubs = []; noAuth(); } });
-noAuth();
+root.innerHTML = '<div id="bootLoad" style="display:flex"><i></i></div>'; setTimeout(() => { if (!S.ready && root.querySelector('#bootLoad')) noAuth(); }, 9000);
 </script></body></html>
