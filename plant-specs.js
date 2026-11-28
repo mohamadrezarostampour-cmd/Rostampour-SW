@@ -49,7 +49,7 @@ window.PLANT_SPECS.sewage = {
     { title: { fa: 'BOD / COD', en: 'BOD / COD' }, series: ['bodIn', 'bodOut', 'codIn', 'codOut'] }]
 };
 window.PLANT_SPECS.desal = {
-  id: 'desal', prefix: 'ds_', color: '#1565c0', workOrders: true,
+  id: 'desal', prefix: 'ds_', color: '#1565c0', workOrders: true, quick: true,
   title: { fa: 'کارخانه آبشیرین کن ۱', en: 'Desalination Plant 1' },
   subtitle: { fa: 'بخش ۵ — تولید، کیفیت، تعمیرات، بازدید و دستورکار', en: 'Section 5 — production, quality, maintenance, inspections & work orders' },
   categories: [

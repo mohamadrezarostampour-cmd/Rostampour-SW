@@ -1,0 +1,4 @@
+/* bridge for pages that use the --bg-0/--txt-1 variable family (warehouse) */
+:root{--bg-0:#e9f1fb;--bg-1:rgba(255,255,255,.80);--bg-2:rgba(255,255,255,.86);--bg-3:rgba(226,238,252,.78);--line:rgba(24,60,130,.14);--line-soft:rgba(24,60,130,.08);--txt-1:#0d2146;--txt-2:#4a6288;--txt-3:#8398b8;--accent:#e8607a;--accent-2:#1f5fc4;--shadow:0 8px 28px rgba(20,50,130,.12)}
+body.dark-theme{--bg-0:#060f2a;--bg-1:rgba(14,32,76,.78);--bg-2:rgba(16,38,88,.82);--bg-3:rgba(8,20,52,.72);--line:rgba(150,190,255,.16);--line-soft:rgba(150,190,255,.08);--txt-1:#eaf1ff;--txt-2:#9db5de;--txt-3:#6882b0;--accent:#ff7d96;--accent-2:#6aa2ff;--shadow:0 8px 28px rgba(0,0,0,.5)}
+body{background:var(--bg-0)}
