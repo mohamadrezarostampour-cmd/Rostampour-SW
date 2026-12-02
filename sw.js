@@ -1,7 +1,7 @@
-const CACHE_NAME = 'rostampour-unified-v7';
+const CACHE_NAME = 'rostampour-swro-nv-v56';
 const ASSETS = [
-  './','./index.html','./cmm.html','./warehouse.html','./meters.html','./sewage.html','./desal.html',
-  './module.css','./aurora.css','./aurora-wh.css','./role.js','./shell-tools.js','./plant-specs.js','./report-kit.js','./station-reports.js','./pfd.js','./plant-core.js','./i18n-en.js','./vendor-docx.js',
+  './','./index.html','./desal.html',
+  './module.css','./aurora.css','./role.js','./shell-tools.js','./plant-specs.js','./report-kit.js','./plant-core.js', './swro-spec.js','./swro-pfd.js','./swro-health.js','./swro-qr.js','./swro-search.js','./swro-passport.js','./swro-client.js','./i18n-en.js','./vendor-docx.js',
   './manifest.json','./icon-192.png','./icon-512.png','./favicon-32.png','./apple-touch-icon.png','./report-logo.png','./banner-logo.png'
 ];
 
@@ -14,7 +14,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.indexOf('rostampour-swro-nv') === 0 && k !== CACHE_NAME).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });

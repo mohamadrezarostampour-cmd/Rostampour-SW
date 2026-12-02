@@ -1,7 +1,7 @@
 {
-  "name": "Rostampour - سامانه جامع رستم‌پور",
-  "short_name": "Rostampour",
-  "description": "سامانه جامع ۵ بخشی: ایستگاه توزیع آب پارس، انبار، کنتوربرداری، تصفیه‌خانه فاضلاب و آبشیرین‌کن ۱",
+  "name": "Rostampour SWRO NV - کارخانه آب‌شیرین‌کن ۱",
+  "short_name": "SWRO NV",
+  "description": "سامانه مستقل کارخانه آب‌شیرین‌کن ۱: تجهیزات، بازدید، تعمیرات، دستورکار، کیفیت آب، مواد شیمیایی و گزارش‌ها",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

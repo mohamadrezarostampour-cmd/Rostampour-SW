@@ -70,12 +70,9 @@ document.addEventListener('mousedown', (e) => {
    Data (live copies of what the alert engine / search / reports need)
    ========================================================================= */
 const SOURCES = [
-  ['cmm', 'equipment', 'cmm_equipment'], ['cmm', 'pm', 'cmm_pm'], ['cmm', 'cm', 'cmm_cm'], ['cmm', 'tanks', 'cmm_tanks'], ['cmm', 'plants', 'cmm_plants'], ['cmm', 'pumping', 'cmm_pumping'],
-  ['sw', 'daily', 'sw_daily'], ['sw', 'equipment', 'sw_equipment'], ['sw', 'pm', 'sw_pm'], ['sw', 'cm', 'sw_cm'],
-  ['ds', 'daily', 'ds_daily'], ['ds', 'equipment', 'ds_equipment'], ['ds', 'pm', 'ds_pm'], ['ds', 'cm', 'ds_cm'], ['ds', 'wo', 'ds_wo'],
-  ['meters', 'consumers', 'consumers']
+  ['ds', 'daily', 'ds_daily'], ['ds', 'equipment', 'ds_equipment'], ['ds', 'pm', 'ds_pm'], ['ds', 'cm', 'ds_cm'], ['ds', 'wo', 'ds_wo']
 ];
-const MODE_OF = { cmm: 'station', sw: 'sewage', ds: 'desal', wh: 'warehouse', meters: 'meters' };
+const MODE_OF = { ds: 'desal' };
 const SPEC_OF = { sw: 'sewage', ds: 'desal' };
 let DATA, LOADED, unsubs = [], role = null, evalTimer = null, intervalId = null;
 function resetData() {
@@ -94,7 +91,6 @@ function startListening() {
       DATA[g][n] = a; LOADED[col] = true; scheduleEval();
     }, (err) => { console.warn('shell listener', col, err.code || err); }));
   });
-  unsubs.push(onSnapshot(doc(db, 'wh_meta', 'warehouse_data'), (s) => { const d = s.exists() ? s.data() : {}; DATA.wh = { items: d.items || [], transactions: d.transactions || [] }; LOADED.wh = true; scheduleEval(); }, (e) => console.warn('wh', e.code || e)));
   unsubs.push(onSnapshot(doc(db, 'settings', 'alerts'), (s) => { DATA.settings.alerts = s.exists() ? s.data() : {}; LOADED.alerts = true; scheduleEval(); }, (e) => console.warn('alerts', e.code || e)));
   unsubs.push(onSnapshot(doc(db, 'settings', 'reportSchedule'), (s) => { DATA.settings.reportSchedule = s.exists() ? s.data() : {}; LOADED.sched = true; scheduleEval(); }, (e) => console.warn('sched', e.code || e)));
 }
@@ -129,7 +125,7 @@ function computeAlerts() {
   const lab = (o) => o; // placeholder for readability
 
   /* --- periodic inspections --- */
-  if (en.pm) ['cmm', 'sw', 'ds'].forEach(src => {
+  if (en.pm) ['ds'].forEach(src => {
     (DATA[src].pm || []).forEach(p => {
       if (!p.freqDays) return;
       const base = p.lastDone || p.createdAt || today, due = addDays(String(base).slice(0, 10), Number(p.freqDays)), d = diffDays(due, today);
@@ -142,7 +138,7 @@ function computeAlerts() {
   });
 
   /* --- open repairs --- */
-  if (en.cm) ['cmm', 'sw', 'ds'].forEach(src => {
+  if (en.cm) ['ds'].forEach(src => {
     (DATA[src].cm || []).forEach(c => {
       if (c.status === 'closed') return;
       const age = c.date ? diffDays(today, String(c.date).slice(0, 10)) : 0;
@@ -163,7 +159,7 @@ function computeAlerts() {
 
   /* --- missing daily entries --- */
   if (en.entry && hour >= cf.entryHour) {
-    ['sw', 'ds'].forEach(src => {
+    ['ds'].forEach(src => {
       if (!LOADED[src + '_daily']) return;
       if (!(DATA[src].daily || []).some(r => (r.date || r.id) === today))
         add({ key: `entry:${src}:${today}`, level: 'amber', mode: MODE_OF[src], view: 'entry', fa: `ثبت اطلاعات روزانه امروز انجام نشده است (${modeLabel(MODE_OF[src])})`, en: `Today's daily entry is missing (${modeLabel(MODE_OF[src])})` });
@@ -173,7 +169,7 @@ function computeAlerts() {
   }
 
   /* --- plant parameter limits --- */
-  if (en.param) ['sw', 'ds'].forEach(src => {
+  if (en.param) ['ds'].forEach(src => {
     const lim = limitsOf(src); if (!Object.keys(lim).length) return;
     const recs = (DATA[src].daily || []).slice().sort((a, b) => String(b.date || b.id).localeCompare(String(a.date || a.id)));
     const r = recs[0]; if (!r) return;
@@ -183,8 +179,8 @@ function computeAlerts() {
       const l = lim[k] || {}, v = r.values && r.values[k];
       if (v === null || v === undefined || v === '' || isNaN(Number(v))) return;
       const p = P.find(x => x.key === k); const name = p ? (isFa() ? p.fa : p.en) : k; const unit = p && p.unit ? ' ' + p.unit : '';
-      if (l.max != null && l.max !== '' && Number(v) > Number(l.max)) add({ key: `param:${src}:${k}:${rd}:hi`, level: 'red', mode: MODE_OF[src], view: 'dashboard', fa: `${name} = ${toFaD(v)}${unit} — بیشتر از حد مجاز (${toFaD(l.max)}) در ${jStr(rd)}`, en: `${name} = ${v}${unit} — above limit (${l.max}) on ${jStr(rd)}` });
-      if (l.min != null && l.min !== '' && Number(v) < Number(l.min)) add({ key: `param:${src}:${k}:${rd}:lo`, level: 'red', mode: MODE_OF[src], view: 'dashboard', fa: `${name} = ${toFaD(v)}${unit} — کمتر از حد مجاز (${toFaD(l.min)}) در ${jStr(rd)}`, en: `${name} = ${v}${unit} — below limit (${l.min}) on ${jStr(rd)}` });
+      if (l.max != null && l.max !== '' && Number(v) > Number(l.max)) add({ key: `param:${src}:${k}:${rd}:hi`, level: 'red', mode: MODE_OF[src], view: 'pfd', fa: `${name} = ${toFaD(v)}${unit} — بیشتر از حد مجاز (${toFaD(l.max)}) در ${jStr(rd)}`, en: `${name} = ${v}${unit} — above limit (${l.max}) on ${jStr(rd)}` });
+      if (l.min != null && l.min !== '' && Number(v) < Number(l.min)) add({ key: `param:${src}:${k}:${rd}:lo`, level: 'red', mode: MODE_OF[src], view: 'pfd', fa: `${name} = ${toFaD(v)}${unit} — کمتر از حد مجاز (${toFaD(l.min)}) در ${jStr(rd)}`, en: `${name} = ${v}${unit} — below limit (${l.min}) on ${jStr(rd)}` });
     });
   });
 
@@ -280,7 +276,7 @@ function searchIndex() {
   const rows = [];
   const mk = (mode, view, group, rec, title, sub) => rows.push({ mode, view, group, title: String(title || '').trim() || '—', sub: sub || '', hay: normQ(Object.values(rec).filter(v => typeof v === 'string' || typeof v === 'number').join(' ')) });
   const G = (fa, en) => L(fa, en);
-  ['cmm', 'sw', 'ds'].forEach(src => {
+  ['ds'].forEach(src => {
     const m = MODE_OF[src], ml = modeLabel(m);
     (DATA[src].equipment || []).forEach(e => mk(m, 'equipment', ml + ' · ' + G('تجهیزات', 'Equipment'), e, e.name, [e.code, e.location, e.category].filter(Boolean).join(' · ')));
     (DATA[src].pm || []).forEach(p => mk(m, 'pm', ml + ' · ' + G('بازدید دوره‌ای', 'Inspections'), p, p.title, eqName(src, p.equipmentId)));
@@ -414,7 +410,7 @@ function openAlertSettings() {
     <h4>${L('آستانه‌های عمومی', 'General thresholds')}</h4>
     <div class="row">${nf('gCm', L('تعمیر باز بیش از … روز', 'Repair open more than … days'), g.cmOpenDays)}${nf('gPm', L('نزدیک موعد: … روز مانده', 'Inspection “soon”: … days left'), g.pmSoonDays)}${nf('gStock', L('موجودی کم: کمتر از …', 'Low stock: below …'), g.lowStock)}</div>
     <div class="row">${nf('gLow', L('سطح پایین مخزن (٪)', 'Tank low level (%)'), g.tankLowPct)}${nf('gHigh', L('سطح بالای مخزن (٪)', 'Tank high level (%)'), g.tankHighPct)}${nf('gHour', L('ساعت یادآوری ثبت روزانه (۰–۲۳)', 'Daily-entry reminder hour (0–23)'), g.entryHour)}${nf('gBk', L('یادآوری پشتیبان هر … روز', 'Backup reminder every … days'), g.backupDays)}</div>
-    ${plantRows('sw')}${plantRows('ds')}`,
+    ${plantRows('ds')}`,
     `<button class="btn btn-primary sm" id="asSave" style="padding:9px 18px">${L('ذخیره', 'Save')}</button><button class="btn sm" id="asClose" style="padding:9px 18px">${L('انصراف', 'Cancel')}</button>`, true);
   $('asClose').onclick = closeModal;
   $('asSave').onclick = async () => {
@@ -434,9 +430,7 @@ function openAlertSettings() {
 /* =========================================================================
    Backup & restore
    ========================================================================= */
-const BACKUP_COLLECTIONS = ['consumers', 'tariffs', 'meterTypes', 'routes', 'readings', 'auditLogs', 'settings', 'wh_meta',
-  'cmm_equipment', 'cmm_pm', 'cmm_cm', 'cmm_tanks', 'cmm_plants', 'cmm_pumping', 'cmm_activitylog', 'cmm_meta', 'cmm_history',
-  'sw_daily', 'sw_equipment', 'sw_pm', 'sw_cm', 'sw_log', 'ds_daily', 'ds_equipment', 'ds_pm', 'ds_cm', 'ds_log', 'ds_wo'];
+const BACKUP_COLLECTIONS = ['settings', 'ds_daily', 'ds_equipment', 'ds_pm', 'ds_cm', 'ds_log', 'ds_wo'];
 const jsonSafe = (v) => JSON.parse(JSON.stringify(v, (k, x) => (x && typeof x === 'object' && typeof x.toDate === 'function') ? { __ts: x.toDate().toISOString() } : x));
 const revive = (v) => (v && typeof v === 'object') ? (v.__ts ? new Date(v.__ts) : (Array.isArray(v) ? v.map(revive) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)])))) : v;
 function download(name, text, type) {
@@ -577,7 +571,7 @@ async function buildSummary(period, secs) {
     sections.push({ title: modeLabel('meters'), kpis: [{ label: L('تعداد قرائت', 'Readings'), value: D(rd.length), unit: '' }, { label: L('مجموع مصرف', 'Total consumption'), value: fmt(tot, 0), unit: 'm³' }],
       table: { head: [L('گروه', 'Group'), L('مصرف m³', 'Consumption m³')], rows: Object.keys(byG).sort().map(g => [g, fmt(byG[g], 0)]) } });
   }
-  ['sw', 'ds'].forEach(src => {
+  ['ds'].forEach(src => {
     if (!secs.includes(src)) return;
     const recs = (DATA[src].daily || []).filter(x => inRange(x.date || x.id, r));
     const sp = window.PLANT_SPECS[SPEC_OF[src]], rows = [], base = {};
@@ -599,11 +593,11 @@ async function buildSummary(period, secs) {
   });
   const act = ALERTS.filter(a => a.level !== 'info');
   sections.push({ title: L('هشدارهای فعال در زمان تهیه گزارش', 'Active alerts at report time'), table: { head: [L('بخش', 'Section'), L('هشدار', 'Alert')], rows: act.slice(0, 60).map(a => [modeLabel(a.mode), isFa() ? a.fa : a.en]) } });
-  return { rep: { title: L('گزارش دوره‌ای سامانه جامع رستم‌پور', 'Rostampour periodic summary report'), subtitle: r.label, meta: [[L('بازه', 'Period'), metaFrom]], sections }, range: r };
+  return { rep: { title: L('گزارش دوره‌ای کارخانه آبشیرین‌کن ۱', 'Desalination Plant 1 periodic summary report'), subtitle: r.label, meta: [[L('بازه', 'Period'), metaFrom]], sections }, range: r };
 }
 function openReports() {
   const sch = DATA.settings.reportSchedule || {};
-  const secList = [['station', modeLabel('station')], ['warehouse', modeLabel('warehouse')], ['meters', modeLabel('meters')], ['sw', modeLabel('sewage')], ['ds', modeLabel('desal')]];
+  const secList = [['ds', modeLabel('desal')]];
   openModal('📑 ' + L('مرکز گزارش‌های دوره‌ای', 'Periodic reports centre'), `
     <h4>${L('ساخت گزارش خلاصه', 'Build a summary report')}</h4>
     <div class="row"><div><label>${L('بازه زمانی', 'Period')}</label><select id="rpPeriod"><option value="last7">${L('۷ روز گذشته', 'Last 7 days')}</option><option value="last30">${L('۳۰ روز گذشته', 'Last 30 days')}</option><option value="curMonth">${L('ماه شمسی جاری', 'Current Jalali month')}</option><option value="prevMonth">${L('ماه شمسی گذشته', 'Previous Jalali month')}</option></select></div>
@@ -632,7 +626,7 @@ function openReports() {
 }
 async function generateReport(period, secs, format) {
   const { rep, range } = await buildSummary(period, secs);
-  const name = `Rostampour-summary-${range.from}_${range.to}`;
+  const name = `Rostampour-SWRO-NV-summary-${range.from}_${range.to}`;
   if (format === 'word') await window.RK.word(rep, name); else if (format === 'excel') await window.RK.excel(rep, name); else await window.RK.pdf(rep, name);
   return range;
 }
@@ -641,7 +635,7 @@ async function runScheduled(kind) {
   toast(L('در حال ساخت گزارش…', 'Building the report…'));
   try {
     const period = kind === 'weekly' ? 'last7' : 'prevMonth';
-    const range = await generateReport(period, ['station', 'warehouse', 'meters', 'sw', 'ds'], sch.format || 'pdf');
+    const range = await generateReport(period, ['ds'], sch.format || 'pdf');
     const upd = kind === 'weekly' ? { lastWeekly: todayISO() } : { lastMonthly: periodRange('prevMonth').key };
     await setDoc(doc(db, 'settings', 'reportSchedule'), upd, { merge: true });
     toast(L('گزارش ساخته شد', 'Report generated'));

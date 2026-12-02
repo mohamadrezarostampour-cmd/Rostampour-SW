@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Rostampour">
+<meta name="apple-mobile-web-app-title" content="SWRO NV">
 <link rel="manifest" href="manifest.json">
 <script>
 if ('serviceWorker' in navigator) {
@@ -17,7 +17,7 @@ if ('serviceWorker' in navigator) {
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<title>Rostampour | Integrated Water Systems</title>
+<title>Rostampour SWRO NV | Desalination Plant 1</title>
 <script src="role.js"></script>
 <script src="report-kit.js"></script>
 <script src="plant-specs.js"></script>
@@ -161,7 +161,9 @@ button{font-family:inherit;}
   background:linear-gradient(135deg,var(--nav),var(--nav-2)); color:#fff;
   box-shadow:0 2px 14px rgba(11,42,67,0.25); z-index:5;
 }
-.topbar img.banner{height:42px; width:auto; display:block;}
+.topbar img.banner{height:42px; width:auto; display:block; background:#fff; border-radius:8px; padding:3px 8px;}
+.login-logo.wide{width:auto; height:auto; max-width:260px; border-radius:12px; padding:8px 12px;}
+.login-logo.wide img{width:100%; height:auto; border-radius:0; object-fit:contain;}
 .topbar .section-title{font-size:15px; font-weight:700; margin-inline-start:8px; padding-inline-start:14px; border-inline-start:1px solid rgba(255,255,255,0.25); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .topbar .spacer{flex:1;}
 .tb-btn{
@@ -254,22 +256,25 @@ button{font-family:inherit;}
   html[dir="ltr"] .mode-rail{transform:translateX(-100%);}
   .mode-rail.open{transform:none !important;}
 }
+/* single-section app: no section rail */
+.mode-rail{display:none !important}
+#menuToggle{display:none !important}
+.shell-main,.main-wrap{margin-inline-start:0 !important}
 </style>
 <link rel="stylesheet" href="aurora.css">
 </head>
 <body>
 <div id="splash" aria-hidden="true"><div class="sp-rays"></div><div class="sp-glow"></div>
   <div class="sp-scene"><div class="sp-slab"><div class="sp-edge" style="transform:translateZ(-8px)"></div><div class="sp-edge" style="transform:translateZ(-6px)"></div><div class="sp-edge" style="transform:translateZ(-4px)"></div><div class="sp-edge" style="transform:translateZ(-2px)"></div><div class="sp-edge" style="transform:translateZ(0px)"></div><div class="sp-edge" style="transform:translateZ(2px)"></div><div class="sp-edge" style="transform:translateZ(4px)"></div><div class="sp-edge" style="transform:translateZ(6px)"></div><div class="sp-edge" style="transform:translateZ(8px)"></div><div class="sp-face sp-front"><img src="banner-logo.png" alt=""></div><div class="sp-face sp-back"><img src="banner-logo.png" alt=""></div></div></div>
-  <div class="sp-name">ROSTAMPOUR</div><div class="sp-sub">Integrated Water Systems — Pars Water Distribution Station</div><div class="sp-bar"><i></i></div></div>
+  <div class="sp-name">SWRO NV</div><div class="sp-sub">Rostampour Engineering Co. — Desalination Plant 1</div><div class="sp-bar"><i></i></div></div>
 <script>(function(){var s=document.getElementById('splash');if(!s)return;var skip=false;try{skip=!!sessionStorage.getItem('swro-splash')||/[?&]eq=/.test(location.search)||/[?&]nosplash/.test(location.search);sessionStorage.setItem('swro-splash','1');}catch(e){}
 if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=true;s.classList.add('out');setTimeout(function(){s.remove();},800);}s.addEventListener('click',end);setTimeout(end,3700);})();</script>
 
-
 <div class="login-screen" id="loginScreen">
   <div class="login-card">
-    <div class="login-logo"><img src="icon-192.png" alt="Rostampour"></div>
+    <div class="login-logo wide"><img src="banner-logo.png" alt="Rostampour Engineering Co."></div>
     <h2 data-i18n="loginTitle">ورود به سامانه</h2>
-    <div class="lsub" data-i18n="loginSub">سامانه جامع آب و فاضلاب رستم‌پور</div>
+    <div class="lsub" data-i18n="loginSub">سامانه کارخانه آب‌شیرین‌کن ۱ — Rostampour SWRO NV</div>
     <div class="login-tools">
       <button class="btn" id="loginLang" type="button">EN</button>
       <button class="btn" id="loginTheme" type="button">🌓</button>
@@ -311,24 +316,16 @@ if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=tr
 <script>
 /* ---------------- sections ---------------- */
 const MODES = [
-  { id:'station',  src:'cmm.html',       color:'#1565c0', fa:'ایستگاه توزیع آب پارس', en:'Pars Water Distribution Station',
-    icon:'<path d="M12 3c3.5 4.2 6 7.1 6 10a6 6 0 11-12 0c0-2.9 2.5-5.8 6-10z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/>' },
-  { id:'warehouse',src:'warehouse.html', color:'#f5a524', fa:'انبار قطعات مصرفی', en:'Spare Parts Warehouse',
-    icon:'<path d="M3 20V9l9-5 9 5v11H3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/><path d="M8 20v-6h8v6" stroke="currentColor" stroke-width="1.5" fill="none"/>' },
-  { id:'meters',   src:'meters.html',    color:'#00a896', fa:'کنتوربرداری انشعابات', en:'Branch Meter Reading',
-    icon:'<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M12 12l4-3.5M12 6.5v1.2M6.5 12h1.2M16.3 12h1.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>' },
-  { id:'sewage',   src:'sewage.html',    color:'#7c5cff', fa:'تصفیه‌خانه فاضلاب', en:'Wastewater Treatment Plant',
-    icon:'<path d="M3 9c3 0 3 2 6 2s3-2 6-2 3 2 6 2M3 15c3 0 3 2 6 2s3-2 6-2 3 2 6 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/>' },
   { id:'desal',    src:'desal.html',     color:'#ff7a59', fa:'کارخانه آب‌شیرین‌کن ۱', en:'Desalination Plant 1',
     icon:'<path d="M4 18h16M6 18V8h5v10M13 18v-6h5v6M8.5 5.5c0-1 1-1.5 1-2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' }
 ];
 window.MODES = MODES;
 const I18N = {
-  fa:{ loginTitle:'ورود به سامانه', loginSub:'سامانه جامع آب و فاضلاب رستم‌پور', username:'نام کاربری', password:'رمز عبور',
+  fa:{ loginTitle:'ورود به سامانه', loginSub:'سامانه کارخانه آب‌شیرین‌کن ۱ — Rostampour SWRO NV', username:'نام کاربری', password:'رمز عبور',
        loginBtn:'ورود به سامانه', credit:'طراحی و توسعه‌دهنده: محمدرضا رستم‌پور', logout:'خروج',
        bad:'نام کاربری یا رمز عبور اشتباه است.', loading:'در حال بارگذاری...',
        disabled:'این حساب فعال نیست یا برای آن سطح دسترسی تعریف نشده است. با مدیر سامانه تماس بگیرید.', profile:'دریافت مشخصات کاربر ناموفق بود؛ اتصال اینترنت را بررسی کنید.' },
-  en:{ loginTitle:'Sign in', loginSub:'Rostampour Integrated Water & Wastewater System', username:'Username', password:'Password',
+  en:{ loginTitle:'Sign in', loginSub:'Rostampour SWRO NV — Desalination Plant 1', username:'Username', password:'Password',
        loginBtn:'Sign in', credit:'Designed & developed by Mohammad Reza Rostampour', logout:'Logout',
        bad:'Wrong username or password.', loading:'Loading...',
        disabled:'This account is inactive or has no access level. Contact the administrator.', profile:'Could not load the user profile — check your connection.' }
@@ -370,7 +367,7 @@ function setLang(l){
 
 /* ---------------- rail & frames ---------------- */
 const loaded = {};
-let currentMode = 'station';
+let currentMode = 'desal';
 function buildRail(){
   const rail = document.getElementById('modeRail');
   rail.innerHTML = MODES.map(m => `
@@ -416,10 +413,14 @@ function activateMode(id){
 
 /* ---------------- navigation from alerts / search ---------------- */
 const pendingNav = {};
+/* a scanned equipment QR opens index.html?eq=<id> → after sign-in the plant shows that equipment's dossier */
+const QR_EQ = (() => { try { return new URLSearchParams(location.search).get('eq') || ''; } catch (e) { return ''; } })();
+if (QR_EQ) pendingNav['desal'] = { view: 'passport', q: QR_EQ, t: Date.now() };
 function sendNav(id){
   const w = document.getElementById('wrap-' + id), f = w && w.querySelector('iframe');
   if (!f || !pendingNav[id]) return;
   try { f.contentWindow.postMessage({ rostampourNav: pendingNav[id] }, '*'); } catch(e){}
+  if (pendingNav[id] && pendingNav[id].view === 'passport') { delete pendingNav[id]; try { history.replaceState(null, '', location.pathname); } catch(e){} }
 }
 function navigateTo(modeId, view, q){
   if (!MODES.find(m => m.id === modeId)) return;
@@ -434,9 +435,10 @@ window.getLang = () => lang;
 const syncState = {};
 function refreshSyncChip(){
   const chip = document.getElementById('syncChip');
-  const pend = Object.values(syncState).some(Boolean);
-  if (!navigator.onLine) { chip.className = 'sync-chip off'; chip.textContent = lang === 'fa' ? 'آفلاین' + (pend ? ' · تغییرات در صف' : '') : 'Offline' + (pend ? ' · changes queued' : ''); }
-  else if (pend) { chip.className = 'sync-chip pend'; chip.textContent = lang === 'fa' ? 'در حال همگام‌سازی…' : 'Syncing…'; }
+  const n = Object.values(syncState).reduce((a, b) => a + (+b || 0), 0), pend = n > 0;
+  const fd = (v) => lang === 'fa' ? String(v).replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]) : String(v);
+  if (!navigator.onLine) { chip.className = 'sync-chip off'; chip.textContent = lang === 'fa' ? 'آفلاین' + (pend ? ' · ' + fd(n) + ' ثبت در صف ارسال' : '') : 'Offline' + (pend ? ' · ' + n + ' queued' : ''); }
+  else if (pend) { chip.className = 'sync-chip pend'; chip.textContent = lang === 'fa' ? 'در حال همگام‌سازی… (' + fd(n) + ' ثبت)' : 'Syncing… (' + n + ')'; }
   else { chip.className = 'sync-chip'; chip.textContent = ''; }
 }
 window.addEventListener('online', refreshSyncChip); window.addEventListener('offline', refreshSyncChip);
@@ -444,7 +446,7 @@ window.addEventListener('online', refreshSyncChip); window.addEventListener('off
 /* ---------------- messages from modules (they may toggle theme/lang themselves) ---------------- */
 window.addEventListener('message', ev => {
   const d = ev.data || {};
-  if (d.rostampourSync) { syncState[d.rostampourSync.src || '?'] = !!d.rostampourSync.pending; refreshSyncChip(); }
+  if (d.rostampourSync) { syncState[d.rostampourSync.src || '?'] = d.rostampourSync.count != null ? d.rostampourSync.count : (d.rostampourSync.pending ? 1 : 0); refreshSyncChip(); }
   if (d.rostampourReady) { sendNav(d.rostampourReady); }
   if (d.rostampourTheme === 'light' || d.rostampourTheme === 'dark') {
     document.body.classList.toggle('dark-theme', d.rostampourTheme === 'dark');
