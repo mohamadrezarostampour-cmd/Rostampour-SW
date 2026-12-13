@@ -72,6 +72,7 @@
     'جستجوی نام، شماره سریال یا محل نصب...':'Search name, serial number or location...',
     'جستجو بر اساس نام تجهیز یا عنوان بازدید...':'Search by equipment name or inspection title...',
     'جستجو در شرح مشکل، تجهیز یا تکنسین...':'Search issue, equipment or technician...',
+    'سامانه به پایگاه داده آنلاین متصل است':'The system is connected to the online database','سامانه به پایگاه داده آنلاین متصل نیست':'The system is not connected to the online database',
     'جستجو در عملیات یا نام کاربری...':'Search action or username...',
     'این سامانه از فضای ذخیره‌سازی مشترک آنلاین استفاده می‌کند؛ هر کاربری که به این لینک دسترسی داشته باشد می‌تواند اطلاعات را مشاهده و ثبت کند و همه تغییرات برای همه کاربران به‌روزرسانی می‌شود.':'This system uses shared online storage; every user with access can view and enter data and all changes update for everyone.',
     'این سامانه به یک پایگاه‌داده آنلاین واقعی (Firebase Firestore) متصل است؛ هر کاربری با هر مرورگری از هر دستگاهی وارد شود، آخرین اطلاعات را می‌بیند و تغییرات به‌صورت آنی و زنده برای همه به‌روزرسانی می‌شود. تصاویر تعمیرات نیز در Firebase Storage با ظرفیت بالا نگهداری می‌شوند.':'This system is connected to a real online database (Firebase Firestore); any user on any device sees the latest data and changes update live for everyone. Repair photos are also kept in Firebase Storage.',
