@@ -270,9 +270,10 @@
     if (document.getElementById('xli-fab-' + ad.id)) return;
     var b = el('button', 'xli-fab', '⬆ ورود از اکسل'); b.id = 'xli-fab-' + ad.id; b.title = 'ورود گروهی ثبت روزانه از فایل اکسل';
     b.onclick = function () { open(ad); }; document.body.appendChild(b);
-    function sync() { b.style.display = isAdmin() && Role.get ? '' : 'none'; if (global.Role && !Role.get()) b.style.display = 'none'; }
+    function sync() { var r = ''; try { r = global.Role ? Role.get() : ''; } catch (e) { } b.style.display = (r === 'operator' || r === 'viewer') ? 'none' : ''; }
     sync(); setInterval(sync, 1500);
   }
+  addEventListener('message', function (e) { if (e.data && e.data.rostampourXlOpen && adapters.length) open(adapters[0]); });
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   global.XLImport = {
     register: function (ad) { adapters.push(ad); if (document.body) mount(ad); else addEventListener('DOMContentLoaded', function () { mount(ad); }); },

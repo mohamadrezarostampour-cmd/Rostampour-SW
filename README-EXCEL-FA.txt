@@ -3,7 +3,7 @@
 فایل‌های این بسته را (بدون تغییر نام) در پوشهٔ برنامه جایگزین/اضافه کنید:
   آنلاین (GitHub Pages): همه را در ریشهٔ ریپو آپلود و Commit کنید.
   پرتابل: داخل resources\app\www کنار فایل‌های موجود کپی کنید، برنامه را کامل ببندید و دوباره باز کنید.
-فایل‌های تغییرکرده: cmm.html, meters.html, warehouse.html, sewage.html, desal.html, plant-core.js, sw.js
+فایل‌های تغییرکرده: index.html, cmm.html, meters.html, warehouse.html, sewage.html, desal.html, plant-core.js, sw.js
 فایل‌های جدید: xl-import.js, xl-station.js, xl-meters.js, xl-warehouse.js, Daily-Entry-Template.xlsx
 
 طرز کار:

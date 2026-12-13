@@ -292,6 +292,7 @@ if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=tr
     <span class="user-chip" id="userChip"></span>
     <button class="tb-btn" id="searchBtn" type="button" title="جستجو" aria-label="search">🔍</button>
     <button class="tb-btn" id="bellBtn" type="button" title="هشدارها" aria-label="alerts">🔔<span class="tb-badge" id="bellBadge"></span></button>
+    <button class="tb-btn" id="xlBtn" type="button" title="ورود از اکسل" aria-label="excel import" style="display:none">📥</button>
     <button class="tb-btn" id="toolsBtn" type="button" title="مدیریت" aria-label="admin" style="display:none">⚙</button>
     <button class="tb-btn" id="langBtn" type="button">EN</button>
     <button class="tb-btn" id="themeBtn" type="button">🌓</button>
@@ -429,6 +430,10 @@ function navigateTo(modeId, view, q){
   sendNav(modeId);
 }
 window.navigateTo = navigateTo;
+document.getElementById('xlBtn').onclick = () => {
+  const w = document.getElementById('wrap-' + currentMode), f = w && w.querySelector('iframe');
+  try { f.contentWindow.postMessage({ rostampourXlOpen: 1 }, '*'); } catch (e) {}
+};
 window.getLang = () => lang;
 /* modules report their sync state (offline queue) */
 const syncState = {};
@@ -495,6 +500,7 @@ window.addEventListener('shell-auth-state', ev => {
     const nm = rl === 'admin' ? '' : (ev.detail.profile && (ev.detail.profile.displayName || ev.detail.profile.username) || '');
     document.getElementById('userChip').textContent = (nm ? nm + ' · ' : '') + Role.label(rl, lang === 'fa');
     document.getElementById('toolsBtn').style.display = rl === 'admin' ? '' : 'none';
+    document.getElementById('xlBtn').style.display = rl === 'admin' ? '' : 'none';
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('shell').classList.add('show');
     if (!loaded[currentMode]) activateMode(currentMode);
