@@ -486,7 +486,7 @@ async function attemptLogin(){
   try { await window.ShellAuth.login(u, p); }
   catch (e) {
     console.error(e);
-    errEl.textContent = T('bad');
+    errEl.textContent = T('bad') + '  [' + String((e && (e.code || e.message)) || e).slice(0, 70) + ']';
     document.getElementById('loginPass').value = '';
   }
 }
