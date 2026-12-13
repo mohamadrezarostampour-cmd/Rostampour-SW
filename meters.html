@@ -4,6 +4,8 @@
 <body><div id="root"></div>
 <script src="role.js"></script>
 <script src="report-kit.js"></script>
+<script src="xl-import.js"></script>
+<script src="xl-meters.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -253,5 +255,7 @@ function applyNav(n) {
 }
 addEventListener('message', ev => { const d = ev.data || {}; if (d.rostampourNav) applyNav(d.rostampourNav); });
 onAuthStateChanged(auth, u => { if (u && Role.forUser(u)) { if (!S.ready) { S.ready = true; shell(); attach(); render(); try { parent.postMessage({ rostampourReady: 'meters' }, '*'); } catch (e) { } } } else { S.ready = false; unsubs.forEach(x => x()); unsubs = []; noAuth(); } });
+/* Excel import hooks (xl-meters.js) */
+window.__xlMeters = { S, serial, role: roleNow, addReading: data => addDoc(collection(db, 'readings'), data), logAct, refresh: () => { if (S.ready) render(); } };
 root.innerHTML = '<div id="bootLoad" style="display:flex"><i></i></div>'; setTimeout(() => { if (!S.ready && root.querySelector('#bootLoad')) noAuth(); }, 9000);
 </script></body></html>

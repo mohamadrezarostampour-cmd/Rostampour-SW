@@ -68,6 +68,25 @@ const ICON = {
 };
 const svg = (k, s) => `<svg width="${s || 17}" height="${s || 17}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
+/*XL-COLS-BEGIN*/
+/* Excel import: columns are derived from the plant spec (always Persian labels, identical for the adapter and the template JSON) */
+const XL_SHEET = 'ثبت روزانه';
+const XL_DATE_LABEL = 'تاریخ (شمسی)';
+const XL_EXAMPLES = { inflow: 5200, permeate: 4700, clUse: 38.5, clFree: 0.8, bodIn: 280, bodOut: 6, codIn: 520, codOut: 22, tssIn: 260, tssOut: 4, phIn: 7.4, phOut: 7.2,
+  prod: 9800, tkRaw: 4200, tkProd: 6100, outage: 0.5, rec: 42, acid: 120, smbs: 35, cl: 18,
+  rOrp: 350, pOrp: 280, rPh: 8.1, pPh: 6.9, rEc: 58000, pEc: 480, rTds: 38000, pTds: 280, rTss: 6.5, pTss: 0.5, rTh: 6800, pTh: 12, rNtu: 1.2, pNtu: 0.15 };
+function plantXlColumns(spec) {
+  const cols = [{ key: 'date', label: XL_DATE_LABEL, type: 'date', required: true, hint: 'تاریخ شمسی به‌صورت ۱۴۰۵/۰۹/۲۰ (هر تاریخ یک ردیف)', example: '1405/09/20' }];
+  spec.groups.forEach(g => g.params.forEach(p => {
+    const c = { key: p.key, label: p.fa, type: 'num', required: false, hint: [g.fa, p.unit ? 'واحد: ' + p.unit : ''].filter(Boolean).join(' — '), example: XL_EXAMPLES[p.key] !== undefined ? XL_EXAMPLES[p.key] : 1 };
+    if (p.min !== undefined) c.min = p.min;
+    if (p.max !== undefined) c.max = p.max;
+    cols.push(c);
+  }));
+  return cols;
+}
+/*XL-COLS-END*/
+
 /* =========================================================================
    startPlant(spec)
    ========================================================================= */
@@ -907,4 +926,45 @@ export function startPlant(spec) {
   });
   root.innerHTML = '<div id="bootLoad" style="display:flex"><i></i></div>';
   setTimeout(() => { if (!S.ready && root.querySelector('#bootLoad')) noAuth(); }, 9000);
+  /* ---------------- Excel import adapter (XLImport) ---------------- */
+  function setupXLImport() {
+    if (!window.XLImport || !window.XLImport.register) return;
+    const cols = plantXlColumns(spec);
+    const U = window.XLImport.util || {};
+    const canDaily = () => { try { return !window.Role || window.Role.can('daily'); } catch (e) { return false; } };
+    window.XLImport.register({
+      id: spec.id, title: spec.title.fa,
+      log: (msg) => { logAct('ورود گروهی از اکسل', msg); },
+      refresh: () => { if (S.ready) renderCurrent(); },
+      sheets: [{
+        name: XL_SHEET + ' - ' + (spec.id === 'sewage' ? 'فاضلاب' : 'آب‌شیرین‌کن'), columns: cols,
+        keyOf: (row) => row.date_iso,
+        existingKeys: () => new Set(S.daily.map(r => r.date || r.id)),
+        check: (row) => {
+          if (!row.date_iso) return 'تاریخ نامعتبر است';
+          if (row.date_iso > todayISO()) return 'تاریخ در آینده است';
+          if (!spec.groups.some(g => g.params.some(p => row[p.key] != null))) return 'هیچ مقداری در این ردیف نیست';
+          return '';
+        },
+        describe: (row) => row.date + ' — ' + ALLP.filter(p => row[p.key] != null).length + ' مقدار',
+        commit: async (rows) => {
+          if (!canDaily()) throw new Error('forbidden');
+          const now = new Date().toISOString(); let n = 0;
+          for (let i = 0; i < rows.length; i += 20) {
+            await Promise.all(rows.slice(i, i + 20).map(async (row) => {
+              const date = row.date_iso, values = {};
+              ALLP.forEach(p => { values[p.key] = row[p.key] == null ? null : row[p.key]; });
+              const old = S.daily.find(r => (r.date || r.id) === date);
+              const merged = Object.assign({}, old && old.values ? old.values : {}, values);
+              await fbSet('daily', date, { date, values: merged, updatedAt: now });
+              n++;
+            }));
+          }
+          if (S.ready) renderCurrent();
+          return n;
+        }
+      }]
+    });
+  }
+  try { setupXLImport(); } catch (e) { console.error('xl-import', e); }
 }

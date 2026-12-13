@@ -3060,22 +3060,13 @@ function currentView() {
 
   if (ACTIVE_MODE === 'firebase') {
     textEl.textContent = 'حافظه آنلاین مشترک واقعی (Firebase) - همه کاربران به‌روز';
-    noticeEl.textContent = 'سامانه به پایگاه داده آنلاین متصل است';
+    noticeEl.textContent = 'این سامانه به یک پایگاه‌داده آنلاین واقعی (Firebase Firestore) متصل است؛ هر کاربری با هر مرورگری از هر دستگاهی وارد شود، آخرین اطلاعات را می‌بیند و تغییرات به‌صورت آنی و زنده برای همه به‌روزرسانی می‌شود. تصاویر تعمیرات نیز در Firebase Storage با ظرفیت بالا نگهداری می‌شوند.';
   } else {
     dotEl.style.background = '#f2a93b';
     dotEl.style.boxShadow = '0 0 0 3px rgba(242,169,59,0.25)';
     textEl.textContent = 'اتصال به حافظه آنلاین برقرار نشد';
-    noticeEl.textContent = 'سامانه به پایگاه داده آنلاین متصل نیست';
+    noticeEl.textContent = 'اتصال به Firebase برقرار نشد (احتمالاً مشکل اینترنت یا فیلترینگ). لطفاً اتصال اینترنت را بررسی و صفحه را رفرش کنید؛ بدون این اتصال اطلاعات جدید ذخیره نخواهد شد.';
   }
-
-  const syncNotice = () => {
-    const ok = ACTIVE_MODE === 'firebase' && navigator.onLine !== false;
-    noticeEl.textContent = ok ? 'سامانه به پایگاه داده آنلاین متصل است' : 'سامانه به پایگاه داده آنلاین متصل نیست';
-    if (window.__i18nRefresh) try { window.__i18nRefresh(); } catch (e) {}
-  };
-  window.addEventListener('online', syncNotice);
-  window.addEventListener('offline', syncNotice);
-  syncNotice();
 
   refreshNavCounts();
   populateReportYears();
@@ -3087,5 +3078,6 @@ function currentView() {
 <script src="station-reports.js"></script>
 <script src="pfd.js"></script>
 <script src="i18n-en.js"></script>
+<script src="xl-import.js"></script><script src="xl-station.js"></script>
 </body>
 </html>
