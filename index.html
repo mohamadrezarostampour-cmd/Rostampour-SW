@@ -44,6 +44,14 @@ if ('serviceWorker' in navigator) {
 
   window.ShellFB = { app: fbApp, auth: fbAuth, db, fs: FS, config: firebaseConfig, createUserWithEmailAndPassword, signOut };
 
+  /* «مرا به خاطر بسپار»: رمز هرگز ذخیره نمی‌شود؛ فقط نشست ورود روی همین دستگاه نگه داشته می‌شود.
+     بدون تیک، با هر بار اجرای برنامه (بستن و باز کردن) دوباره نام کاربری و رمز خواسته می‌شود. */
+  const REM_KEY = 'rostampour-remember';
+  const isRemembered = () => { try { return localStorage.getItem(REM_KEY) === '1'; } catch (e) { return false; } };
+  const setRemembered = (v) => { try { v ? localStorage.setItem(REM_KEY, '1') : localStorage.removeItem(REM_KEY); } catch (e) { } };
+  const liveSession = () => { try { return sessionStorage.getItem('rostampour-live') === '1'; } catch (e) { return false; } };
+  const markLive = () => { try { sessionStorage.setItem('rostampour-live', '1'); } catch (e) { } };
+  let bootChecked = false;
   let loginProblem = '';
   window.ShellAuth = {
     async login(username, pass){
@@ -51,8 +59,11 @@ if ('serviceWorker' in navigator) {
       if(!/^[a-z0-9._-]{2,32}$/.test(u)) throw new Error('invalid-username');
       loginProblem = '';
       await signInWithEmailAndPassword(fbAuth, Role.emailOf(u), pass);
+      markLive();
     },
-    logout(){ return signOut(fbAuth); },
+    logout(){ setRemembered(false); try { sessionStorage.removeItem('rostampour-live'); } catch (e) { } return signOut(fbAuth); },
+    setRemember: setRemembered,
+    remembered: isRemembered,
     problem(){ return loginProblem; }
   };
 
@@ -60,7 +71,14 @@ if ('serviceWorker' in navigator) {
     window.dispatchEvent(new CustomEvent("shell-auth-state", { detail: { user, role: role || null, profile: profile || null } }));
   }
   onAuthStateChanged(fbAuth, async (user) => {
+    const first = !bootChecked; bootChecked = true;
     if(!user){ Role.clear(); announce(null); return; }
+    if(first && !isRemembered() && !liveSession()){   // اجرای تازهٔ برنامه و بدون «به خاطر بسپار» → ورود دوباره
+      Role.clear(); announce(null);
+      try { await signOut(fbAuth); } catch(e){}
+      return;
+    }
+    markLive();
     if(user.email === ADMIN_EMAIL){ Role.set('admin', 'rostampour'); announce(user, 'admin', { username: 'rostampour', displayName: 'مدیر سامانه' }); return; }
     const uname = String(user.email || '').split('@')[0];
     try {
@@ -145,6 +163,8 @@ button{font-family:inherit;}
 .login-card h2{font-size:19px; font-weight:800; margin-bottom:4px;}
 .lsub{color:var(--text-muted); font-size:12.5px; margin-bottom:20px; line-height:1.9;}
 .field{margin-bottom:14px; text-align:start;}
+.remember-row{display:flex; align-items:center; gap:10px; margin:2px 0 14px; font-size:12.5px; color:var(--text-muted); cursor:pointer; text-align:start;}
+.remember-row input{width:20px; height:20px; accent-color:var(--teal); flex:none;}
 .field label{display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:6px;}
 .field input{width:100%; padding:12px; border-radius:10px; border:1px solid var(--border-strong); background:var(--panel-2); color:var(--text); font-size:14px; font-family:inherit;}
 .field input:focus{outline:none; border-color:var(--teal); box-shadow:0 0 0 3px rgba(0,168,150,0.15);}
@@ -276,6 +296,7 @@ if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=tr
     </div>
     <div class="field"><label data-i18n="username">نام کاربری</label><input type="text" id="loginUser" autocomplete="username"></div>
     <div class="field"><label data-i18n="password">رمز عبور</label><input type="password" id="loginPass" autocomplete="current-password"></div>
+    <label class="remember-row"><input type="checkbox" id="loginRemember"><span data-i18n="remember">مرا به خاطر بسپار (دفعات بعد بدون رمز وارد شوم)</span></label>
     <div class="login-error" id="loginError"></div>
     <button class="btn btn-primary" id="loginBtn" style="width:100%; padding:13px;" data-i18n="loginBtn">ورود به سامانه</button>
     <div class="login-foot-note" data-i18n="credit">طراحی و توسعه‌دهنده: محمدرضا رستم‌پور</div>
@@ -325,11 +346,11 @@ const MODES = [
 ];
 window.MODES = MODES;
 const I18N = {
-  fa:{ loginTitle:'ورود به سامانه', loginSub:'سامانه جامع آب و فاضلاب رستم‌پور', username:'نام کاربری', password:'رمز عبور',
+  fa:{ loginTitle:'ورود به سامانه', loginSub:'سامانه جامع آب و فاضلاب رستم‌پور', username:'نام کاربری', password:'رمز عبور', remember:'مرا به خاطر بسپار (دفعات بعد بدون رمز وارد شوم)',
        loginBtn:'ورود به سامانه', credit:'طراحی و توسعه‌دهنده: محمدرضا رستم‌پور', logout:'خروج',
        bad:'نام کاربری یا رمز عبور اشتباه است.', loading:'در حال بارگذاری...',
        disabled:'این حساب فعال نیست یا برای آن سطح دسترسی تعریف نشده است. با مدیر سامانه تماس بگیرید.', profile:'دریافت مشخصات کاربر ناموفق بود؛ اتصال اینترنت را بررسی کنید.' },
-  en:{ loginTitle:'Sign in', loginSub:'Rostampour Integrated Water & Wastewater System', username:'Username', password:'Password',
+  en:{ loginTitle:'Sign in', loginSub:'Rostampour Integrated Water & Wastewater System', username:'Username', password:'Password', remember:'Remember me (skip the password next time)',
        loginBtn:'Sign in', credit:'Designed & developed by Mohammad Reza Rostampour', logout:'Logout',
        bad:'Wrong username or password.', loading:'Loading...',
        disabled:'This account is inactive or has no access level. Contact the administrator.', profile:'Could not load the user profile — check your connection.' }
@@ -483,11 +504,12 @@ async function attemptLogin(){
   const p = document.getElementById('loginPass').value;
   const errEl = document.getElementById('loginError');
   errEl.textContent = '';
-  try { await window.ShellAuth.login(u, p); }
+  try { window.ShellAuth.setRemember(document.getElementById('loginRemember').checked); await window.ShellAuth.login(u, p); }
   catch (e) {
     console.error(e);
     errEl.textContent = T('bad') + '  [' + String((e && (e.code || e.message)) || e).slice(0, 70) + ']';
     document.getElementById('loginPass').value = '';
+    try { if (!window.__lastAuth || !window.__lastAuth.user) window.ShellAuth.setRemember(false); } catch (e2) { }
   }
 }
 document.getElementById('loginBtn').addEventListener('click', attemptLogin);
@@ -512,6 +534,7 @@ window.addEventListener('shell-auth-state', ev => {
   }
 });
 
+try { document.getElementById('loginRemember').checked = localStorage.getItem('rostampour-remember') === '1'; } catch(e){}
 buildFrames();
 setLang(lang);
 </script>

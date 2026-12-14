@@ -629,7 +629,7 @@ select, .select{
     <div class="content">
       <div class="notice">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 17h.01M10.3 3.9L2.4 18a1.6 1.6 0 001.4 2.4h16.4a1.6 1.6 0 001.4-2.4L13.7 3.9a1.6 1.6 0 00-2.8 0z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-        <div id="storageNoticeText">این سامانه از فضای ذخیره‌سازی مشترک آنلاین استفاده می‌کند؛ هر کاربری که به این لینک دسترسی داشته باشد می‌تواند اطلاعات را مشاهده و ثبت کند و همه تغییرات برای همه کاربران به‌روزرسانی می‌شود.</div>
+        <div id="storageNoticeText">در حال بررسی اتصال به پایگاه داده آنلاین…</div>
       </div>
 
       <!-- ============ DASHBOARD ============ -->
@@ -3060,12 +3060,12 @@ function currentView() {
 
   if (ACTIVE_MODE === 'firebase') {
     textEl.textContent = 'حافظه آنلاین مشترک واقعی (Firebase) - همه کاربران به‌روز';
-    noticeEl.textContent = 'این سامانه به یک پایگاه‌داده آنلاین واقعی (Firebase Firestore) متصل است؛ هر کاربری با هر مرورگری از هر دستگاهی وارد شود، آخرین اطلاعات را می‌بیند و تغییرات به‌صورت آنی و زنده برای همه به‌روزرسانی می‌شود. تصاویر تعمیرات نیز در Firebase Storage با ظرفیت بالا نگهداری می‌شوند.';
+    noticeEl.textContent = 'سامانه به پایگاه داده آنلاین متصل است';
   } else {
     dotEl.style.background = '#f2a93b';
     dotEl.style.boxShadow = '0 0 0 3px rgba(242,169,59,0.25)';
     textEl.textContent = 'اتصال به حافظه آنلاین برقرار نشد';
-    noticeEl.textContent = 'اتصال به Firebase برقرار نشد (احتمالاً مشکل اینترنت یا فیلترینگ). لطفاً اتصال اینترنت را بررسی و صفحه را رفرش کنید؛ بدون این اتصال اطلاعات جدید ذخیره نخواهد شد.';
+    noticeEl.textContent = 'سامانه به پایگاه داده آنلاین متصل نیست';
   }
 
   refreshNavCounts();

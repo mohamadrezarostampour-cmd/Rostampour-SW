@@ -68,6 +68,7 @@
     'ریال':'IRR','هزینه:':'Cost:','تا':'to','از':'from','در':'in','سال':'Year','ماه':'Month','تعداد رکورد تعمیرات ثبت‌شده در سال جاری':'Repair records logged this year','پیوست':'attachment'
   };
   var EXTRA = {
+    'سامانه به پایگاه داده آنلاین متصل است':'The system is connected to the online database','سامانه به پایگاه داده آنلاین متصل نیست':'The system is not connected to the online database','در حال بررسی اتصال به پایگاه داده آنلاین…':'Checking online database connection…',
     'فهرست پمپ، کمپرسور، دیزل ژنراتور، جرثقیل سقفی، الکتروموتور، شیرآلات و اکچویتور':'Register of pumps, compressors, diesel generators, overhead cranes, electric motors, valves and actuators',
     'جستجوی نام، شماره سریال یا محل نصب...':'Search name, serial number or location...',
     'جستجو بر اساس نام تجهیز یا عنوان بازدید...':'Search by equipment name or inspection title...',
