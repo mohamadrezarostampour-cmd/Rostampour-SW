@@ -369,8 +369,8 @@ async function createUser() {
   const btn = $('nuAdd'); btn.disabled = true;
   let existed = false, sec = null;
   try {
-    const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
-    const authMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
+    const appMod = await import('./fb-app.js');
+    const authMod = await import('./fb-auth.js');
     sec = appMod.initializeApp(FB.config, 'user-admin-' + Date.now());     // separate app: the admin stays signed in
     const sa = authMod.getAuth(sec);
     try { await authMod.createUserWithEmailAndPassword(sa, Role.emailOf(u), pass); }

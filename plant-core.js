@@ -6,9 +6,9 @@
    work orders (optional) · activity log · PDF / Word / Excel export · FA/EN · light/dark
    Storage: Firebase Firestore, collections prefixed per plant (sw_… / ds_…)
    ========================================================================= */
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeApp } from "./fb-app.js";
+import { getAuth, onAuthStateChanged } from "./fb-auth.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot } from "./fb-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD3BGGIX2B104SdhML7eoxcvl3CjKGfXw4",

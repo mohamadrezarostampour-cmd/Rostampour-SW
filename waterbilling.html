@@ -830,14 +830,14 @@ tbody tr:hover{background:var(--ice-2);}
 <div class="toast-wrap" id="toast-wrap"></div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeApp } from "./fb-app.js";
 import {
   getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "./fb-auth.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot,
   serverTimestamp, query, orderBy, setDoc, getDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "./fb-firestore.js";
 
 /* ============ FIREBASE CONFIG ============ */
 const firebaseConfig = {
