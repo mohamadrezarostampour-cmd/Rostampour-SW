@@ -64,7 +64,7 @@ if ('serviceWorker' in navigator) {
 
   (function initFb() {
     try {
-      try { db = initializeFirestore(fbApp, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+      try { db = initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
       catch (e2) { db = getFirestore(fbApp); }
     } catch (e) {
       console.error('Firebase init failed:', e);
@@ -2916,7 +2916,7 @@ async function attemptLogin() {
     // enterApp will be triggered by the cmm-auth-state listener below
   } catch (e) {
     console.error(e);
-    errEl.textContent = 'نام کاربری یا رمز عبور اشتباه است.';
+    errEl.textContent = /network-request-failed|timeout|unavailable|internal-error/i.test(String(e && (e.code || e.message))) ? 'ارتباط با سرور برقرار نشد (مشکل اینترنت/IP، نه رمز). دوباره امتحان کنید.' : 'نام کاربری یا رمز عبور اشتباه است.';
     document.getElementById('loginPass').value = '';
   }
 }

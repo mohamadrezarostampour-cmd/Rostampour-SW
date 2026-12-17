@@ -39,7 +39,7 @@ if ('serviceWorker' in navigator) {
   const fbAuth = getAuth(fbApp);
   let db;
   try {   // offline cache: reads work without internet, writes are queued and synced later
-    db = FS.initializeFirestore(fbApp, { localCache: FS.persistentLocalCache({ tabManager: FS.persistentMultipleTabManager() }) });
+    db = FS.initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true, localCache: FS.persistentLocalCache({ tabManager: FS.persistentMultipleTabManager() }) });
   } catch (e) { console.warn('persistence unavailable', e); db = FS.getFirestore(fbApp); }
 
   window.ShellFB = { app: fbApp, auth: fbAuth, db, fs: FS, config: firebaseConfig, createUserWithEmailAndPassword, signOut };
@@ -58,8 +58,15 @@ if ('serviceWorker' in navigator) {
       const u = String(username || '').trim().toLowerCase();
       if(!/^[a-z0-9._-]{2,32}$/.test(u)) throw new Error('invalid-username');
       loginProblem = '';
-      await signInWithEmailAndPassword(fbAuth, Role.emailOf(u), pass);
-      markLive();
+      const netErr = e => /network-request-failed|timeout|internal-error|unavailable|failed to fetch/i.test(String((e && (e.code || e.message)) || e));
+      let last;
+      for (let i = 0; i < 3; i++) {   // شبکه/IP ناپایدار: تا ۳ بار با مهلت ۲۰ ثانیه تلاش مجدد
+        try {
+          await Promise.race([signInWithEmailAndPassword(fbAuth, Role.emailOf(u), pass), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'auth/timeout' })), 20000))]);
+          markLive(); return;
+        } catch (e) { last = e; if (!netErr(e)) throw e; await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
+      }
+      throw last;
     },
     logout(){ setRemembered(false); try { sessionStorage.removeItem('rostampour-live'); } catch (e) { } return signOut(fbAuth); },
     setRemember: setRemembered,
@@ -348,11 +355,11 @@ window.MODES = MODES;
 const I18N = {
   fa:{ loginTitle:'ورود به سامانه', loginSub:'سامانه جامع آب و فاضلاب رستم‌پور', username:'نام کاربری', password:'رمز عبور', remember:'مرا به خاطر بسپار (دفعات بعد بدون رمز وارد شوم)',
        loginBtn:'ورود به سامانه', credit:'طراحی و توسعه‌دهنده: محمدرضا رستم‌پور', logout:'خروج',
-       bad:'نام کاربری یا رمز عبور اشتباه است.', loading:'در حال بارگذاری...',
+       bad:'نام کاربری یا رمز عبور اشتباه است.', net:'ارتباط با سرور ورود برقرار نشد؛ این مشکل از اینترنت/IP است نه رمز شما. چند لحظه بعد دوباره امتحان کنید یا اینترنت (وای‌فای/سیم‌کارت) دیگری را امتحان کنید.', many:'تعداد تلاش‌ها زیاد بود؛ چند دقیقه صبر کنید و دوباره امتحان کنید.', bad2:'ورود انجام نشد.', loading:'در حال بارگذاری...',
        disabled:'این حساب فعال نیست یا برای آن سطح دسترسی تعریف نشده است. با مدیر سامانه تماس بگیرید.', profile:'دریافت مشخصات کاربر ناموفق بود؛ اتصال اینترنت را بررسی کنید.' },
   en:{ loginTitle:'Sign in', loginSub:'Rostampour Integrated Water & Wastewater System', username:'Username', password:'Password', remember:'Remember me (skip the password next time)',
        loginBtn:'Sign in', credit:'Designed & developed by Mohammad Reza Rostampour', logout:'Logout',
-       bad:'Wrong username or password.', loading:'Loading...',
+       bad:'Wrong username or password.', net:'Could not reach the sign-in server — a network/IP problem, not your password. Try again shortly or use another connection.', many:'Too many attempts — wait a few minutes.', bad2:'Sign-in failed.', loading:'Loading...',
        disabled:'This account is inactive or has no access level. Contact the administrator.', profile:'Could not load the user profile — check your connection.' }
 };
 
@@ -507,7 +514,9 @@ async function attemptLogin(){
   try { window.ShellAuth.setRemember(document.getElementById('loginRemember').checked); await window.ShellAuth.login(u, p); }
   catch (e) {
     console.error(e);
-    errEl.textContent = T('bad') + '  [' + String((e && (e.code || e.message)) || e).slice(0, 70) + ']';
+    const code = String((e && (e.code || e.message)) || e);
+    const isNet = /network-request-failed|timeout|internal-error|unavailable|failed to fetch/i.test(code), isMany = /too-many-requests/i.test(code), isCred = /invalid-credential|wrong-password|user-not-found|invalid-email|invalid-username|user-disabled/i.test(code);
+    errEl.textContent = (isNet ? T('net') : isMany ? T('many') : isCred ? T('bad') : T('bad2')) + '  [' + code.slice(0, 70) + ']';
     document.getElementById('loginPass').value = '';
     try { if (!window.__lastAuth || !window.__lastAuth.user) window.ShellAuth.setRemember(false); } catch (e2) { }
   }

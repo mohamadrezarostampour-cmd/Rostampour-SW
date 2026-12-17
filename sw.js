@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rostampour-unified-v14';
+const CACHE_NAME = 'rostampour-unified-v15';
 const ASSETS = [
   './','./index.html','./cmm.html','./warehouse.html','./meters.html','./sewage.html','./desal.html',
   './module.css','./aurora.css','./aurora-wh.css','./role.js','./shell-tools.js','./plant-specs.js','./report-kit.js','./station-reports.js','./pfd.js','./plant-core.js','./i18n-en.js','./vendor-docx.js','./fb-app.js','./fb-auth.js','./fb-firestore.js','./xl-import.js','./xl-station.js','./xl-meters.js','./xl-warehouse.js','./Daily-Entry-Template.xlsx',

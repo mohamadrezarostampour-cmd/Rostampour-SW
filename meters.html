@@ -13,7 +13,7 @@ import { getFirestore, initializeFirestore, persistentLocalCache, persistentMult
 const app = initializeApp({ apiKey:"AIzaSyD3BGGIX2B104SdhML7eoxcvl3CjKGfXw4", authDomain:"rostampour-water-billing.firebaseapp.com", projectId:"rostampour-water-billing", storageBucket:"rostampour-water-billing.firebasestorage.app", messagingSenderId:"790326632020", appId:"1:790326632020:web:91cb2da018fc5e061717c1" });
 const auth = getAuth(app);
 let db;
-try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }   // offline cache + queued writes
+try { db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }   // offline cache + queued writes
 catch (e) { db = getFirestore(app); }
 /* access level (real enforcement = Firestore rules) */
 const roleNow = () => Role.forUser(auth.currentUser);
@@ -78,11 +78,13 @@ const cons = r => eligible(r) ? (Number(r.consumption) || 0) : 0;
 const days = r => { const prev = S.readings.filter(x => x.consumerId === r.consumerId && (x.periodSerial || 0) < (r.periodSerial || 0)).sort((a, b) => b.periodSerial - a.periodSerial)[0]; return prev ? Math.max(1, r.periodSerial - prev.periodSerial) : 30; };
 const flowLs = r => eligible(r) ? (Number(r.consumption) || 0) * 1000 / (days(r) * 86400) : null; // L/s
 const flowM3d = r => eligible(r) ? (Number(r.consumption) || 0) / days(r) : null;
+const isPar = r => !!(consumerOf(r.consumerId).parent);   // کنتور مادر: فقط مبنای جمع/تفریق؛ در مصرف و تولید نمی‌آید
+const consS = r => isPar(r) ? 0 : cons(r);
 const consumerOf = id => S.consumers.find(c => c.id === id) || {};
 const grpOf = r => r.group || consumerOf(r.consumerId).group;
 function agg(rs) {
   const by = {}; Object.keys(GROUPS).forEach(k => by[k] = 0);
-  rs.forEach(r => { const g = grpOf(r); if (g in by) by[g] += cons(r); });
+  rs.forEach(r => { const g = grpOf(r); if (g in by && !isPar(r)) by[g] += cons(r); });
   const buy = by.buy, sales = SALES.reduce((s, k) => s + by[k], 0);
   return { by, buy, sales, loss: buy - sales, lossPct: buy > 0 ? (buy - sales) / buy * 100 : null };
 }
@@ -131,7 +133,7 @@ const MODEL = { meter:['عدد کنتور','Meter value'], volume:['حجم مص�
 const modeOf = r => r.mode || 'meter';
 const modeL = r => { const m = modeOf(r); return MODEL[m] ? L(MODEL[m][0], MODEL[m][1]) : m; };
 const typeOf = c => (c.derived && c.derived.length) ? 'derived' : c.noMeter ? 'nometer' : 'meter';
-const typeL = c => ({ derived: L('محاسبه از کنتورهای دیگر','Calculated'), nometer: L('بدون کنتور','No meter'), meter: L('دارای کنتور','Metered') })[typeOf(c)];
+const typeL = c => (c.parent ? L('کنتور مادر · ','Parent meter · ') : '') + ({ derived: L('محاسبه از کنتورهای دیگر','Calculated'), nometer: L('بدون کنتور','No meter'), meter: L('دارای کنتور','Metered') })[typeOf(c)];
 const byCode = (a, b) => String(a.code || '').localeCompare(String(b.code || ''), 'en', { numeric: true });
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fa');
 const normQ = s => String(s || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, '');
@@ -163,7 +165,7 @@ function vDash(c) {
   const ya = agg(S.readings.filter(periodOf(UI.dy - 1, UI.dm)));
   const delta = (cur, old) => old > 0 ? (cur - old) / old * 100 : null;
   const dTxt = v => v == null ? '—' : (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + num(Math.abs(v), 1) + '٪';
-  const flows = inP.filter(r => grpOf(r) === 'buy').map(flowLs).filter(x => x != null).reduce((s, x) => s + x, 0);
+  const flows = inP.filter(r => grpOf(r) === 'buy' && !isPar(r)).map(flowLs).filter(x => x != null).reduce((s, x) => s + x, 0);
   const k = (l, v, u, col) => `<div class="card kpi" style="--k:${col};margin:0"><div class="kpi-label">${l}</div><div class="kpi-value">${v} <small style="font-size:11px;color:var(--text-dim);font-weight:500">${u}</small></div></div>`;
   const grpRows = Object.keys(GROUPS).map(g => { const ms = active.filter(x => x.group === g), rd = ms.filter(x => last[x.id]).length; return { g, n: ms.length, rd, vol: a.by[g] || 0 }; });
   const totalSales = a.sales || 0;
@@ -182,7 +184,7 @@ function vDash(c) {
   const ms = Array.from({ length: 12 }, (_, i) => agg(S.readings.filter(periodOf(UI.dy, i + 1))));
   mk('d2', cfg('bar', Array.from({ length: 12 }, (_, i) => mN(i + 1)), [ds('bar', L('تولید','Production'), ms.map(x => +x.buy.toFixed(1)), '#1565c0'), ds('bar', L('مصرف','Consumption'), ms.map(x => +x.sales.toFixed(1)), '#00a896')]));
   const st3 = cfg('bar', Array.from({ length: 12 }, (_, i) => mN(i + 1)), SALES.map((g, i) => ds('bar', gL(g), ms.map(x => +x.by[g].toFixed(1)), PAL[i]))); st3.options.scales.x.stacked = true; st3.options.scales.y.stacked = true; mk('d3', st3);
-  const top = Object.values(last).filter(r => grpOf(r) !== 'buy').sort((x, y) => cons(y) - cons(x)).slice(0, 8), c4 = cfg('bar', top.map(r => r.consumerName), [ds('bar', 'm³', top.map(r => +cons(r).toFixed(1)), '#7c5cff')]); c4.options.indexAxis = 'y'; mk('d4', c4);
+  const top = Object.values(last).filter(r => grpOf(r) !== 'buy' && !isPar(r)).sort((x, y) => cons(y) - cons(x)).slice(0, 8), c4 = cfg('bar', top.map(r => r.consumerName), [ds('bar', 'm³', top.map(r => +cons(r).toFixed(1)), '#7c5cff')]); c4.options.indexAxis = 'y'; mk('d4', c4);
 }
 
 /* ===== meters register ===== */
@@ -201,6 +203,7 @@ function consForm(ex) {
   const others = S.consumers.filter(x => !ex || x.id !== ex.id).sort(byName);
   const rowH = (it) => `<div class="drow" style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><select class="dop" style="width:84px"><option value="+" ${it.op !== '-' ? 'selected' : ''}>＋ ${L('جمع','Add')}</option><option value="-" ${it.op === '-' ? 'selected' : ''}>− ${L('تفریق','Subtract')}</option></select><select class="did" style="flex:1">${others.map(x => `<option value="${esc(x.id)}" ${x.id === it.id ? 'selected' : ''}>${esc(x.name)} (${esc(x.code)})</option>`).join('')}</select><span class="icon-sm" onclick="this.parentNode.remove()">🗑</span></div>`;
   const body = fld('code', L('کد کنتور','Meter code'), ex && ex.code) + fld('name', L('نام','Name'), ex && ex.name) + sel('grp', L('گروه','Group'), Object.keys(GROUPS).map(k => [k, gL(k)]), ex ? ex.group : 'org') + sel('st', L('وضعیت','Status'), [['active', L('فعال','Active')], ['suspended', L('معلق','Suspended')], ['inactive', L('غیرفعال','Inactive')]], ex ? ex.status : 'active')
+    + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="par" ${ex && ex.parent ? 'checked' : ''}> ${L('کنتور مادر (فقط مبنای جمع و تفریق؛ حجمش در مصرف و تولید محاسبه نشود)','Parent meter (base for add/subtract only; excluded from consumption & production totals)')}</label>`
     + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="nom" ${ex && ex.noMeter ? 'checked' : ''}> ${L('بدون کنتور (فقط حجم مصرفی ماهانه ثبت می‌شود)','No meter (only monthly volume is entered)')}</label>`
     + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="der" ${ex && ex.derived && ex.derived.length ? 'checked' : ''}> ${L('حجم مصرفی از جمع / تفریق کنتورهای دیگر محاسبه شود (کنتور مادر)','Volume calculated from other meters (parent meter)')}</label>`
     + `<div id="dbox" style="display:none;border:1px dashed var(--border,#b9c9d2);border-radius:10px;padding:10px;margin-top:6px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${L('کنتورهای مبنا را انتخاب کنید؛ مثلاً کنتور مادر با «جمع» و انشعابات پس از آن با «تفریق». حجم این کنتور هنگام ثبت قرائت هر ماه خودکار محاسبه می‌شود.','Pick base meters, e.g. the parent meter with “Add” and the branches after it with “Subtract”. The volume is calculated automatically when the monthly reading is entered.')}</div><div id="dl">${(ex && ex.derived || []).map(rowH).join('')}</div><button class="btn btn-ghost btn-sm" type="button" id="dadd">＋ ${L('افزودن کنتور مبنا','Add base meter')}</button></div>`;
@@ -208,7 +211,7 @@ function consForm(ex) {
     const code = gv(m, 'code').trim(), name = gv(m, 'name').trim(); if (!code || !name) { toast(L('کد و نام الزامی است','Code and name required')); return false; }
     const derived = m.querySelector('#der').checked ? [...m.querySelectorAll('#dl .drow')].map(r => ({ id: r.querySelector('.did').value, op: r.querySelector('.dop').value })).filter(x => x.id) : [];
     if (m.querySelector('#der').checked && !derived.length) { toast(L('حداقل یک کنتور مبنا انتخاب کنید','Add at least one base meter')); return false; }
-    const rec = { code, name, group: gv(m, 'grp'), status: gv(m, 'st'), noMeter: m.querySelector('#nom').checked || derived.length > 0, derived };
+    const rec = { code, name, group: gv(m, 'grp'), status: gv(m, 'st'), noMeter: m.querySelector('#nom').checked || derived.length > 0, derived, parent: m.querySelector('#par').checked };
     if (ex) await updateDoc(doc(db, 'consumers', ex.id), rec); else await addDoc(collection(db, 'consumers'), Object.assign({ createdAt: new Date().toISOString() }, rec));
     logAct(L('ثبت کنتور','Saved meter'), code); toast(L('ذخیره شد','Saved'));
   });
@@ -323,7 +326,7 @@ function vMRep(c) {
     let rs = periodRs(R.y, R.m).filter(fil); if (R.type === 'abn') rs = rs.filter(r => stOf(r) !== 'ok'); rs.sort(srt);
     const head = [L('کد','Code'), L('کنتور','Meter'), L('بخش','Section'), L('تاریخ','Date'), L('عدد قبلی','Previous'), L('عدد جدید','New'), L('حجم مصرفی m³','Volume m³'), L('روش','Method'), L('وضعیت','Status'), L('توضیحات','Notes')];
     const rows = rs.map(r => [r.consumerCode, r.consumerName, gL(grpOf(r)), D(r.date || ''), modeOf(r) === 'meter' ? num(r.prevReading, 1) : '—', modeOf(r) === 'meter' && !r.closed ? num(r.newReading, 1) : '—', r.closed ? '—' : num(r.consumption, 1), modeL(r), stL(stOf(r)), r.notes || '']);
-    const tot = rs.reduce((s, r) => s + cons(r), 0), name = R.type === 'abn' ? L('گزارش کنتورهای غیرعادی','Abnormal meters') : L('گزارش کنتورهای قرائت‌شده','Meters read');
+    const tot = rs.reduce((s, r) => s + consS(r), 0), name = R.type === 'abn' ? L('گزارش کنتورهای غیرعادی','Abnormal meters') : L('گزارش کنتورهای قرائت‌شده','Meters read');
     body.innerHTML = `<div class="grid kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="card kpi" style="margin:0"><div class="kpi-label">${L('تعداد','Count')}</div><div class="kpi-value">${D(rs.length)}</div></div><div class="card kpi" style="margin:0"><div class="kpi-label">${L('جمع حجم','Total volume')}</div><div class="kpi-value">${num(tot, 1)} <small>m³</small></div></div>${R.type === 'abn' ? Object.keys(ST).filter(k => k !== 'ok').map(k => `<div class="card kpi" style="margin:0"><div class="kpi-label">${stL(k)}</div><div class="kpi-value">${D(rs.filter(r => stOf(r) === k).length)}</div></div>`).join('') : ''}</div>` + tbl(head, rows);
     rep = { title: name, subtitle: per, sections: [{ title: name, table: { head, rows: rows.concat([[L('جمع','Total'), '', '', '', '', '', num(tot, 1), '', '', '']]) } }] };
   } else if (R.type === 'unread') {
@@ -337,7 +340,7 @@ function vMRep(c) {
     const dl = (a, b) => b > 0 ? num((a - b) / b * 100, 1) + '٪' : '—';
     const kp = [{ label: L('کل تولید آب','Total production'), value: num(cur.buy, 0), unit: 'm³' }, { label: L('کل توزیع (جمع مصرف بخش‌ها)','Total distribution'), value: num(dist, 0), unit: 'm³' }, { label: L('اختلاف تولید و توزیع','Production − distribution'), value: num(diff, 0), unit: 'm³' }, { label: L('درصد اختلاف','Gap %'), value: cur.lossPct == null ? '—' : num(cur.lossPct, 1), unit: '%' }];
     const gHead = [L('بخش','Section'), L('حجم m³','Volume m³'), L('سهم از توزیع','Share')], gRows = SALES.map(g => [gL(g), num(cur.by[g], 1), dist ? num(cur.by[g] / dist * 100, 1) + '٪' : '—']).concat([[L('جمع توزیع','Total distribution'), num(dist, 1), '']]);
-    const byC = {}; rs.filter(r => grpOf(r) !== 'buy').forEach(r => { byC[r.consumerId] = byC[r.consumerId] || { code: r.consumerCode, name: r.consumerName, g: grpOf(r), v: 0 }; byC[r.consumerId].v += cons(r); });
+    const byC = {}; rs.filter(r => grpOf(r) !== 'buy' && !isPar(r)).forEach(r => { byC[r.consumerId] = byC[r.consumerId] || { code: r.consumerCode, name: r.consumerName, g: grpOf(r), v: 0 }; byC[r.consumerId].v += cons(r); });
     const cl = Object.values(byC).sort(R.sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'fa') : R.sort === 'code' ? (a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }) : (a, b) => b.v - a.v);
     const cHead = [L('کد','Code'), L('شرکت / مصرف‌کننده','Consumer'), L('بخش','Section'), L('حجم m³','Volume m³'), L('سهم','Share')], cRows = cl.map(x => [x.code, x.name, gL(x.g), num(x.v, 1), dist ? num(x.v / dist * 100, 1) + '٪' : '—']);
     const pHead = [L('شاخص','Metric'), per, R.m ? L('ماه قبل','Prev. month') : L('سال قبل','Prev. year'), L('تغییر','Change'), R.m ? L('همین ماه سال قبل','Same month last year') : '', R.m ? L('تغییر','Change') : ''].filter((h, i) => h || i < 4);

@@ -94,7 +94,7 @@ export function startPlant(spec) {
   const fbApp = initializeApp(firebaseConfig);
   const auth = getAuth(fbApp);
   let db;
-  try { db = initializeFirestore(fbApp, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }   // offline cache + queued writes
+  try { db = initializeFirestore(fbApp, { experimentalAutoDetectLongPolling: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }   // offline cache + queued writes
   catch (e) { db = getFirestore(fbApp); }
   const P = spec.prefix;
   const COLS = ['daily', 'equipment', 'pm', 'cm', 'log'].concat(spec.workOrders ? ['wo'] : []);

@@ -583,7 +583,7 @@ async function doLogin(){
       // enterWarehouseApp triggered by wh-auth-state listener
     }catch(e){
       console.error(e);
-      errEl.textContent="رمز عبور نادرست است";
+      errEl.textContent=/network-request-failed|timeout|unavailable|internal-error/i.test(String(e&&(e.code||e.message)))?"ارتباط با سرور برقرار نشد (مشکل اینترنت/IP، نه رمز). دوباره امتحان کنید.":"رمز عبور نادرست است";
     }
     return;
   }
