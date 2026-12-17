@@ -458,7 +458,7 @@ const LOCAL_STORAGE_KEY = "rostampour_warehouse_parts_v1_data";
 const LOCAL_PENDING_KEY = "rostampour_warehouse_parts_v1_pending";
 
 function emptyData(){
-  return { meta:{version:1, createdAt:nowIso()}, items:[], transactions:[], activityLog:[] };
+  return { meta:{version:1, createdAt:nowIso()}, items:[], transactions:[], requests:[], activityLog:[] };
 }
 function saveLocal(data){
   try{ localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data)); }
@@ -616,6 +616,7 @@ const NAV_ITEMS=[
   {id:"items", label:"لیست قطعات و موجودی", icon:"🧱", roles:["admin","keeper","guest"]},
   {id:"transactions", label:"ثبت ورود / خروج", icon:"🔄", roles:["admin","keeper"]},
   {id:"kardex", label:"کاردکس قطعه", icon:"📒", roles:["admin","keeper"]},
+  {id:"requests", label:"درخواست‌های خرید", icon:"🛒", roles:["admin","keeper"]},
   {id:"reports", label:"گزارش‌ها", icon:"📑", roles:["admin","keeper"]},
   {id:"activity", label:"لاگ فعالیت‌ها", icon:"🕓", roles:["admin"]}
 ];
@@ -645,6 +646,7 @@ function closeSidebar(){
 
 /* ---------------- ROUTER ---------------- */
 function renderPage(page){
+  if(STATE.data && !Array.isArray(STATE.data.requests)) STATE.data.requests=[];
   const allowed=NAV_ITEMS.find(n=>n.id===page);
   if(allowed && !allowed.roles.includes(STATE.currentUser.role)) page="items";
   STATE.currentPage=page;
@@ -657,6 +659,7 @@ function renderPage(page){
     case "items": renderItems(main, canWrite); break;
     case "transactions": renderTransactions(main, canTransact); break;
     case "kardex": renderKardex(main); break;
+    case "requests": renderRequests(main); break;
     case "reports": renderReports(main); break;
     case "activity": renderActivity(main); break;
     default: main.innerHTML="<div class='card'>صفحه یافت نشد</div>";
@@ -737,7 +740,7 @@ function renderItems(main, canWrite){
       <div class="topbar-actions"><button class="btn btn-primary btn-sm" onclick="exportItems('pdf')">📄 PDF</button> <button class="btn btn-ghost btn-sm" onclick="exportItems('word')">📝 Word</button> <button class="btn btn-ghost btn-sm" onclick="exportItems('excel')">📊 Excel</button></div>
     </div>
     <div class="toolbar">
-      <div class="search-box"><input type="text" id="itemSearch" placeholder="جستجو بر اساس نام یا مشخصات فنی قطعه..." oninput="itemsFilter.search=this.value; renderItemsTable()"></div>
+      <div class="search-box"><input type="text" id="itemSearch" placeholder="جستجو بر اساس نام، کد طبقه‌بندی یا مشخصات فنی قطعه..." oninput="itemsFilter.search=this.value; renderItemsTable()"></div>
       <select class="filter-select" onchange="itemsFilter.group=this.value; renderItemsTable()">
         <option value="">همه گروه‌ها</option>
         ${GROUPS.map(g=>`<option value="${g.id}">${g.name}</option>`).join("")}
@@ -757,7 +760,7 @@ function renderItemsTable(canWrite){
   canWrite = canWrite ?? (STATE.currentUser.role==="admin");
   let list=STATE.data.items.filter(i=>{
     const s=itemsFilter.search.toLowerCase();
-    const matchSearch=!s || i.name.toLowerCase().includes(s) || (i.specs||"").toLowerCase().includes(s);
+    const matchSearch=!s || i.name.toLowerCase().includes(s) || (i.specs||"").toLowerCase().includes(s) || (i.code||"").toLowerCase().includes(s);
     const matchGroup=!itemsFilter.group || i.groupId===itemsFilter.group;
     let matchStatus=true;
     if(itemsFilter.status==="low") matchStatus=i.currentStock>0 && i.currentStock<CONFIG.LOW_STOCK_THRESHOLD;
@@ -769,18 +772,19 @@ function renderItemsTable(canWrite){
   if(!list.length){ wrap.innerHTML=`<div class="empty-state"><div class="ic">📭</div>هیچ قطعه‌ای یافت نشد</div>`; return; }
   wrap.innerHTML=`
     <table>
-      <thead><tr><th>نام قطعه</th><th>مشخصات فنی</th><th>گروه</th><th>موجودی فعلی</th><th>تعداد ماکزیمم</th><th>توضیحات</th><th>وضعیت</th>${canWrite?"<th></th>":""}</tr></thead>
+      <thead><tr><th>کد طبقه‌بندی</th><th>نام قطعه</th><th>مشخصات فنی</th><th>گروه</th><th>موجودی فعلی</th><th>تعداد ماکزیمم</th><th>توضیحات</th><th>وضعیت</th>${canWrite?"<th></th>":""}</tr></thead>
       <tbody>
         ${list.map(i=>{
           const st=stockStatus(i);
           const pct = i.maxStock ? Math.min(100, (i.currentStock/i.maxStock)*100) : 100;
           return `
           <tr class="${st.row}">
+            <td style="font-family:monospace">${escapeHtml(i.code||"—")}</td>
             <td>${escapeHtml(i.name)}</td>
             <td class="text-muted">${escapeHtml(i.specs||"—")}</td>
             <td>${groupName(i.groupId)}</td>
             <td>
-              <div style="font-weight:700;">${fmtNum(i.currentStock)}</div>
+              <div style="font-weight:700;">${fmtNum(i.currentStock)} <span class="text-muted" style="font-size:11px;font-weight:400">${escapeHtml(i.unit||"")}</span></div>
               <div class="progress-bar" style="width:90px; margin-top:4px;"><div class="progress-fill" style="width:${pct}%; background:${st.cls==='badge-danger'?'var(--danger)':st.cls==='badge-warn'?'var(--warn)':'var(--ok)'}"></div></div>
             </td>
             <td>${i.maxStock?fmtNum(i.maxStock):"—"}</td>
@@ -803,6 +807,10 @@ function openItemEditModal(itemId){
     <div class="modal-head"><h3>ویرایش مشخصات قطعه</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
     <div class="modal-body">
       <div class="field"><label>نام قطعه</label><input id="e_name" value="${escapeHtml(item.name)}"></div>
+      <div class="row-form">
+        <div class="field"><label>کد طبقه‌بندی انبار</label><input id="e_code" value="${escapeHtml(item.code||"")}"></div>
+        <div class="field"><label>واحد اندازه‌گیری</label><input id="e_unit" list="unitList" value="${escapeHtml(item.unit||"")}">${UNIT_DL}</div>
+      </div>
       <div class="field"><label>مشخصات فنی</label><input id="e_specs" value="${escapeHtml(item.specs||"")}"></div>
       <div class="row-form">
         <div class="field"><label>گروه‌بندی</label><select id="e_group">${GROUPS.map(g=>`<option value="${g.id}" ${item.groupId===g.id?"selected":""}>${g.name}</option>`).join("")}</select></div>
@@ -820,6 +828,8 @@ function saveItemEdit(itemId){
   if(!name){ toast("نام قطعه الزامی است","err"); return; }
   item.name=name;
   item.specs=document.getElementById("e_specs").value.trim();
+  item.code=document.getElementById("e_code").value.trim();
+  item.unit=document.getElementById("e_unit").value.trim();
   item.groupId=document.getElementById("e_group").value;
   item.maxStock=document.getElementById("e_max").value?Number(document.getElementById("e_max").value):null;
   item.notes=document.getElementById("e_notes").value.trim();
@@ -882,13 +892,85 @@ function renderTransactions(main, canWrite){
     </div></div>
   `;
 }
+
+const UNIT_DL='<datalist id="unitList"><option value="عدد"><option value="متر"><option value="کیلوگرم"><option value="لیتر"><option value="جفت"><option value="دست"><option value="بسته"><option value="رول"><option value="کیسه"></datalist>';
+function itemOptions(q){
+  q=String(q||"").trim().toLowerCase();
+  return STATE.data.items.filter(i=>!q||(i.name||"").toLowerCase().includes(q)||(i.code||"").toLowerCase().includes(q)||(i.specs||"").toLowerCase().includes(q))
+    .slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),"fa"))
+    .map(i=>`<option value="${i.id}">${escapeHtml(i.name)}${i.code?" ["+escapeHtml(i.code)+"]":""}${i.specs?" - "+escapeHtml(i.specs):""} (موجودی: ${fmtNum(i.currentStock)} ${escapeHtml(i.unit||"")})</option>`).join("");
+}
+function filterItemSelect(qId,selId){
+  const sel=document.getElementById(selId); sel.innerHTML=itemOptions(document.getElementById(qId).value)||"<option value=''>موردی یافت نشد</option>";
+  if(sel.options.length) sel.selectedIndex=0;
+}
+/* ---------- purchase requests ---------- */
+const REQ_STATUS={pending:["در انتظار بررسی","badge-warn"],progress:["در حال پیگیری / خرید","badge-warn"],done:["خریداری و تحویل شد","badge-ok"],partial:["بخشی تأمین شد","badge-warn"],rejected:["رد / تأمین نشد","badge-danger"]};
+let reqFilter={q:"",status:""};
+function nextReqNo(){ const y=String(todayJalali()[0]); const n=STATE.data.requests.filter(r=>String(r.no||"").startsWith(y+"-")).map(r=>Number(String(r.no).split("-")[1])||0); return y+"-"+String((n.length?Math.max(...n):0)+1).padStart(3,"0"); }
+function renderRequests(main){
+  const canEdit=STATE.currentUser.role==="admin"||STATE.currentUser.role==="keeper";
+  main.innerHTML=`<div class="topbar"><div><div class="page-title">درخواست‌های خرید قطعه</div><div class="page-sub">ثبت و پیگیری درخواست‌ها؛ تأمین‌شده، در حال پیگیری و تأمین‌نشده</div></div>
+    <div class="topbar-actions">${canEdit?'<button class="btn btn-primary btn-sm" onclick="openRequestModal()">＋ درخواست جدید</button> ':""}<button class="btn btn-ghost btn-sm" onclick="exportRequests(\'pdf\')">📄 PDF</button> <button class="btn btn-ghost btn-sm" onclick="exportRequests(\'excel\')">📊 Excel</button></div></div>
+    <div id="reqKpi" class="grid grid-4" style="margin-bottom:16px"></div>
+    <div class="toolbar"><div class="search-box"><input type="text" id="reqSearch" value="${escapeHtml(reqFilter.q)}" placeholder="جستجو: شماره، قطعه، درخواست‌کننده یا کد طبقه‌بندی..." oninput="reqFilter.q=this.value; renderReqTable()"></div>
+    <select class="filter-select" onchange="reqFilter.status=this.value; renderReqTable()"><option value="">همه وضعیت‌ها</option>${Object.keys(REQ_STATUS).map(k=>`<option value="${k}" ${reqFilter.status===k?"selected":""}>${REQ_STATUS[k][0]}</option>`).join("")}</select></div>
+    <div class="card"><div id="reqTableWrap" class="table-wrap"></div></div>`;
+  renderReqTable();
+}
+function reqList(){
+  const q=reqFilter.q.trim().toLowerCase();
+  return STATE.data.requests.filter(r=>(!reqFilter.status||r.status===reqFilter.status)&&(!q||[r.no,r.itemName,r.code,r.requester,r.notes].join(" ").toLowerCase().includes(q))).sort((a,b)=>String(b.no).localeCompare(String(a.no)));
+}
+function renderReqTable(){
+  const all=STATE.data.requests, cnt=k=>all.filter(r=>r.status===k).length, canEdit=STATE.currentUser.role==="admin"||STATE.currentUser.role==="keeper";
+  const kp=document.getElementById("reqKpi"); if(kp) kp.innerHTML=[["کل درخواست‌ها",all.length,""],["در انتظار / در حال پیگیری",cnt("pending")+cnt("progress"),"var(--warn)"],["تأمین‌شده (کامل / بخشی)",cnt("done")+cnt("partial"),"var(--ok)"],["رد / تأمین‌نشده",cnt("rejected"),"var(--danger)"]].map(x=>`<div class="card stat-card"><div class="stat-val" style="${x[2]?"color:"+x[2]:""}">${fmtNum(x[1])}</div><div class="stat-label">${x[0]}</div></div>`).join("");
+  const list=reqList(), wrap=document.getElementById("reqTableWrap");
+  if(!list.length){ wrap.innerHTML='<div class="empty-state"><div class="ic">🛒</div>درخواستی یافت نشد</div>'; return; }
+  wrap.innerHTML=`<table><thead><tr><th>شماره</th><th>تاریخ ثبت</th><th>قطعه</th><th>کد</th><th>مقدار</th><th>درخواست‌کننده</th><th>وضعیت</th><th>توضیحات / پیگیری</th>${canEdit?"<th></th>":""}</tr></thead><tbody>${list.map(r=>{const st=REQ_STATUS[r.status]||REQ_STATUS.pending;return `<tr><td style="font-family:monospace">${escapeHtml(r.no)}</td><td>${escapeHtml(r.date||"")}</td><td>${escapeHtml(r.itemName||"")}</td><td>${escapeHtml(r.code||"—")}</td><td>${fmtNum(r.qty)} ${escapeHtml(r.unit||"")}</td><td>${escapeHtml(r.requester||"")}</td><td><span class="badge ${st[1]}">${st[0]}</span></td><td class="text-muted">${escapeHtml(r.notes||"—")}</td>${canEdit?`<td><div style="display:flex;gap:6px"><button class="icon-btn" title="ویرایش / تغییر وضعیت" onclick="openRequestModal('${r.id}')">✎</button>${STATE.currentUser.role==="admin"?`<button class="icon-btn" title="حذف" onclick="deleteRequest('${r.id}')">🗑</button>`:""}</div></td>`:""}</tr>`;}).join("")}</tbody></table>`;
+}
+function openRequestModal(id){
+  const r=id?STATE.data.requests.find(x=>x.id===id):null;
+  openModal(`<div class="modal-head"><h3>${r?"ویرایش درخواست خرید":"درخواست خرید جدید"}</h3><button class="modal-close" onclick="closeModal()">✕</button></div><div class="modal-body">
+    <div class="row-form"><div class="field"><label>شماره درخواست</label><input id="rq_no" value="${escapeHtml(r?r.no:nextReqNo())}"></div><div class="field"><label>تاریخ ثبت (شمسی)</label><input id="rq_date" value="${escapeHtml(r?r.date:todayJalaliStr())}"></div></div>
+    <div class="field"><label>انتخاب از قطعات انبار (جستجو با نام یا کد) — یا نام قطعهٔ جدید را پایین بنویسید</label><input id="rq_q" type="search" placeholder="جستجو..." oninput="filterItemSelect('rq_q','rq_item')"><select id="rq_item" size="4" style="height:auto;margin-top:6px" onchange="reqPick()"><option value="">— قطعهٔ جدید / خارج از فهرست —</option>${itemOptions("")}</select></div>
+    <div class="row-form"><div class="field"><label>نام قطعه</label><input id="rq_name" value="${escapeHtml(r?r.itemName:"")}"></div><div class="field"><label>کد طبقه‌بندی</label><input id="rq_code" value="${escapeHtml(r?r.code||"":"")}"></div></div>
+    <div class="row-form"><div class="field"><label>مقدار</label><input type="number" id="rq_qty" min="1" value="${r?r.qty:1}"></div><div class="field"><label>واحد</label><input id="rq_unit" list="unitList" value="${escapeHtml(r?r.unit||"":"عدد")}">${UNIT_DL}</div></div>
+    <div class="row-form"><div class="field"><label>درخواست‌کننده</label><input id="rq_by" value="${escapeHtml(r?r.requester:"")}"></div><div class="field"><label>وضعیت پیگیری</label><select id="rq_st">${Object.keys(REQ_STATUS).map(k=>`<option value="${k}" ${(r?r.status:"pending")===k?"selected":""}>${REQ_STATUS[k][0]}</option>`).join("")}</select></div></div>
+    <div class="field"><label>توضیحات / نتیجهٔ پیگیری</label><input id="rq_notes" value="${escapeHtml(r?r.notes||"":"")}"></div></div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">انصراف</button><button class="btn btn-primary" onclick="saveRequest('${id||""}')">ذخیره</button></div>`);
+}
+function reqPick(){ const it=getItem(document.getElementById("rq_item").value); if(!it) return; document.getElementById("rq_name").value=it.name; document.getElementById("rq_code").value=it.code||""; document.getElementById("rq_unit").value=it.unit||"عدد"; }
+function saveRequest(id){
+  const g=x=>document.getElementById(x).value.trim(), name=g("rq_name"), by=g("rq_by"), qty=Number(g("rq_qty")), no=g("rq_no");
+  if(!name){ toast("نام قطعه الزامی است","err"); return; }
+  if(!by){ toast("نام درخواست‌کننده الزامی است","err"); return; }
+  if(!qty||qty<=0){ toast("مقدار باید بزرگتر از صفر باشد","err"); return; }
+  if(!no){ toast("شماره درخواست الزامی است","err"); return; }
+  if(STATE.data.requests.some(x=>x.no===no&&x.id!==id)){ toast("این شماره درخواست قبلاً ثبت شده است","err"); return; }
+  const rec={no,date:g("rq_date"),itemId:document.getElementById("rq_item").value||null,itemName:name,code:g("rq_code"),qty,unit:g("rq_unit"),requester:by,status:g("rq_st"),notes:g("rq_notes")};
+  if(id){ Object.assign(STATE.data.requests.find(x=>x.id===id),rec,{updatedAt:nowIso()}); logActivity("ویرایش درخواست خرید",no+" - "+name); }
+  else { STATE.data.requests.push(Object.assign({id:genId("req"),createdAt:nowIso(),user:STATE.currentUser.username},rec)); logActivity("ثبت درخواست خرید",no+" - "+name); }
+  closeModal(); scheduleSave(); renderRequests(document.getElementById("mainContent")); toast("درخواست ذخیره شد");
+}
+function deleteRequest(id){ const r=STATE.data.requests.find(x=>x.id===id); if(!r||!confirm("درخواست "+r.no+" حذف شود؟")) return; STATE.data.requests=STATE.data.requests.filter(x=>x.id!==id); logActivity("حذف درخواست خرید",r.no); scheduleSave(); renderReqTable(); }
+function exportRequests(kind){
+  const list=reqList(); if(!list.length){ toast("درخواستی برای خروجی نیست","err"); return; }
+  const head=["شماره","تاریخ","قطعه","کد","مقدار","واحد","درخواست‌کننده","وضعیت","توضیحات"], rows=list.map(r=>[r.no,r.date||"",r.itemName,r.code||"—",fmtNum(r.qty),r.unit||"",r.requester,(REQ_STATUS[r.status]||REQ_STATUS.pending)[0],r.notes||"—"]);
+  const c=k=>STATE.data.requests.filter(r=>r.status===k).length;
+  whRun(kind,{title:"گزارش درخواست‌های خرید قطعه",subtitle:"انبار قطعات مصرفی",meta:[["تعداد",fmtNum(list.length)]],sections:[{title:"خلاصه",kpis:[{label:"کل",value:fmtNum(STATE.data.requests.length),unit:""},{label:"تأمین‌شده",value:fmtNum(c("done")),unit:""},{label:"در انتظار / در حال پیگیری",value:fmtNum(c("pending")+c("progress")),unit:""},{label:"رد / تأمین‌نشده",value:fmtNum(c("rejected")),unit:""}]},{title:"فهرست درخواست‌ها",table:{head,rows}}]},"warehouse-requests");
+}
 function openEntryModal(mode){
   if(mode==="new"){
     openModal(`
       <div class="modal-head"><h3>ثبت ورودی قطعه جدید</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
       <div class="modal-body">
         <div class="field"><label>نام قطعه</label><input id="n_name" placeholder="نام قطعه را وارد کنید"></div>
-        <div class="field"><label>مشخصات فنی</label><input id="n_specs" placeholder="مدل، سایز، برند و ..."></div>
+        <div class="row-form">
+          <div class="field"><label>کد طبقه‌بندی انبار</label><input id="n_code" placeholder="مثلاً: 12-045"></div>
+          <div class="field"><label>واحد اندازه‌گیری</label><input id="n_unit" list="unitList" placeholder="عدد، متر، کیلوگرم، ...">${UNIT_DL}</div>
+        </div>
+        <div class="field"><label>مشخصات فنی</label><input id="n_specs" placeholder="مدل، سایز و ..."></div>
         <div class="field"><label>گروه‌بندی</label><select id="n_group">${GROUPS.map(g=>`<option value="${g.id}">${g.name}</option>`).join("")}</select></div>
         <div class="row-form">
           <div class="field"><label>تعداد (موجودی ورودی)</label><input type="number" id="n_qty" min="1" value="1"></div>
@@ -899,11 +981,12 @@ function openEntryModal(mode){
       <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">انصراف</button><button class="btn btn-primary" onclick="saveNewEntry()">ثبت ورودی</button></div>
     `);
   } else {
-    const options=STATE.data.items.map(i=>`<option value="${i.id}">${i.name}${i.specs?" - "+i.specs:""} (موجودی: ${fmtNum(i.currentStock)})</option>`).join("");
+    const options=itemOptions("");
     openModal(`
       <div class="modal-head"><h3>افزایش موجودی قطعه موجود</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
       <div class="modal-body">
-        <div class="field"><label>انتخاب قطعه</label><select id="ex_item">${options||"<option>ابتدا یک قطعه جدید ثبت کنید</option>"}</select></div>
+        <div class="field"><label>جستجوی قطعه (نام یا کد طبقه‌بندی انبار)</label><input id="ex_q" type="search" placeholder="بنویسید..." oninput="filterItemSelect('ex_q','ex_item')"></div>
+        <div class="field"><label>انتخاب قطعه</label><select id="ex_item" size="5" style="height:auto">${options||"<option>ابتدا یک قطعه جدید ثبت کنید</option>"}</select></div>
         <div class="field"><label>تعداد ورودی</label><input type="number" id="ex_qty" min="1" value="1"></div>
         <div class="field"><label>توضیحات</label><input id="ex_notes" placeholder="اختیاری"></div>
       </div>
@@ -919,6 +1002,8 @@ function saveNewEntry(){
   const item={
     id:genId("item"), name,
     specs:document.getElementById("n_specs").value.trim(),
+    code:document.getElementById("n_code").value.trim(),
+    unit:document.getElementById("n_unit").value.trim()||"عدد",
     groupId:document.getElementById("n_group").value,
     currentStock:qty,
     maxStock:document.getElementById("n_max").value?Number(document.getElementById("n_max").value):null,
@@ -943,7 +1028,7 @@ function saveExistingEntry(){
   closeModal(); scheduleSave(); renderPage("transactions"); toast("ورودی قطعه با موفقیت ثبت شد");
 }
 function openExitModal(){
-  const options=STATE.data.items.map(i=>`<option value="${i.id}">${i.name}${i.specs?" - "+i.specs:""} (موجودی: ${fmtNum(i.currentStock)})</option>`).join("");
+  const options=itemOptions("");
   openModal(`
     <div class="modal-head"><h3>ثبت خروج قطعه</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
     <div class="modal-body">
@@ -1238,8 +1323,8 @@ function exportItems(kind){
   if(!items.length){ toast(W("قطعه‌ای ثبت نشده است","No parts recorded"),"err"); return; }
   const rep={ title:W("لیست قطعات و موجودی انبار","Warehouse parts & stock list"), subtitle:W("انبار قطعات مصرفی","Spare-parts warehouse"),
     meta:[[W("تعداد قطعات","Parts"), wd(items.length)]],
-    sections:[{ title:W("لیست قطعات","Parts list"), table:{ head:[W("نام قطعه","Part"),W("مشخصات فنی","Specs"),W("گروه","Group"),W("موجودی فعلی","Stock"),W("تعداد ماکزیمم","Max"),W("توضیحات","Notes")],
-      rows:items.map(i=>[i.name,i.specs||"—",groupName(i.groupId),wd(i.currentStock),i.maxStock?wd(i.maxStock):"—",i.notes||"—"]) } }] };
+    sections:[{ title:W("لیست قطعات","Parts list"), table:{ head:[W("کد طبقه‌بندی","Class code"),W("نام قطعه","Part"),W("مشخصات فنی","Specs"),W("گروه","Group"),W("موجودی فعلی","Stock"),W("واحد","Unit"),W("تعداد ماکزیمم","Max"),W("توضیحات","Notes")],
+      rows:items.map(i=>[i.code||"—",i.name,i.specs||"—",groupName(i.groupId),wd(i.currentStock),i.unit||"—",i.maxStock?wd(i.maxStock):"—",i.notes||"—"]) } }] };
   whRun(kind,rep,"warehouse-items");
 }
 function exportMonthly(kind){

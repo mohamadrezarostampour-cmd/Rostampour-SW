@@ -12,7 +12,7 @@
   function prevOf(cons, ser, extra) {
     var best = null;
     H().S.readings.concat(extra || []).forEach(function (r) {
-      if (r.consumerId === cons.id && !r.closed && (r.periodSerial || 0) < ser && (!best || r.periodSerial > best.periodSerial)) best = r;
+      if (r.consumerId === cons.id && !r.closed && (r.mode || 'meter') === 'meter' && r.newReading != null && (r.periodSerial || 0) < ser && (!best || r.periodSerial > best.periodSerial)) best = r;
     });
     return best ? Number(best.newReading) || 0 : 0;
   }
@@ -74,7 +74,7 @@
           consumerId: it.c.id, consumerCode: it.c.code, consumerName: it.c.name, group: it.c.group,
           date: it.r.date, periodSerial: it.ser, jy: d[0], jm: d[1],
           prevReading: prev, newReading: closed ? prev : it.r.neu,
-          consumption: closed ? 0 : Math.round((it.r.neu - prev) * 100) / 100, closed: closed,
+          consumption: closed ? 0 : Math.round((it.r.neu - prev) * 100) / 100, closed: closed, status: closed ? 'closed' : 'ok', mode: closed ? 'none' : 'meter',
           notes: it.r.notes || '', agent: 'rostampour', agentRole: h.role(), createdAt: new Date().toISOString()
         };
         made.push(data); chain.push(data);

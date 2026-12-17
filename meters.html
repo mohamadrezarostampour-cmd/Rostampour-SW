@@ -18,7 +18,7 @@ catch (e) { db = getFirestore(app); }
 /* access level (real enforcement = Firestore rules) */
 const roleNow = () => Role.forUser(auth.currentUser);
 const isAdminR = () => roleNow() === 'admin';
-const allowedView = v => { const r = roleNow(); if (r === 'admin') return true; if (r === 'operator') return ['dash', 'reading', 'consumers'].includes(v); if (r === 'viewer') return ['dash', 'consumers'].includes(v); return false; };
+const allowedView = v => { const r = roleNow(); if (r === 'admin') return true; if (r === 'operator') return ['dash', 'reading', 'consumers'].includes(v); if (r === 'viewer') return ['dash', 'consumers', 'mreports'].includes(v); return false; };
 const quick = p => Promise.race([p, new Promise(res => setTimeout(res, 4500))]);     // offline: the write is queued; do not block the UI
 const colName = ref => (ref && ref.path) || '';
 const chk = (ref, kind) => { const r = roleNow(), c = colName(ref).split('/')[0]; if (r === 'admin') return; if (r === 'operator' && ((c === 'readings' && kind === 'add') || (c === 'auditLogs' && kind === 'add'))) return; throw new Error('forbidden'); };
@@ -89,7 +89,7 @@ function agg(rs) {
 const inYM = (r, y, m) => r.jy === y && (m == null || r.jm === m);
 
 /* layout */
-const NAV = [['dash','📊',['داشبورد','Dashboard']],['reading','📖',['قرائت کنتور','Meter reading']],['consumers','🔢',['کنتورها و انشعابات','Meters & connections']],['reports','📈',['آمار مصرف، تولید و دبی','Consumption, production & flow']],['log','📋',['لاگ فعالیت','Activity log']]];
+const NAV = [['dash','📊',['داشبورد','Dashboard']],['reading','📖',['قرائت کنتور','Meter reading']],['consumers','🔢',['کنتورها و انشعابات','Meters & connections']],['mreports','🗂️',['گزارش‌های مدیریتی','Management reports']],['reports','📈',['آمار مصرف، تولید و دبی','Consumption, production & flow']],['log','📋',['لاگ فعالیت','Activity log']]];
 let shownLang = getLang();
 function shell() {
   shownLang = getLang();
@@ -109,80 +109,251 @@ function lockUI(c) {   // remove management controls for non-admin users
   if (isAdminR()) return;
   c.querySelectorAll('.rk-exportbar').forEach(el => el.remove());
   if (S.view === 'consumers') c.querySelectorAll('#add,[data-e],[data-d]').forEach(el => el.remove());
-  if (S.view === 'reading') c.querySelectorAll('[data-d]').forEach(el => el.remove());
+  if (S.view === 'reading') c.querySelectorAll('[data-d],[data-e]').forEach(el => el.remove());
   const hasAct = !!c.querySelector('.row-actions');
   c.querySelectorAll('.row-actions').forEach(el => { const td = el.closest('td'); (td || el).remove(); });
   if (hasAct) c.querySelectorAll('thead tr').forEach(tr => { const th = tr.lastElementChild; if (th && th.tagName === 'TH' && !th.textContent.trim()) th.remove(); });
 }
-function render() { if (!allowedView(S.view)) S.view = 'dash'; killCharts(); ({ dash: vDash, reading: vReading, consumers: vCons, reports: vReports, log: vLog })[S.view](document.getElementById('c')); lockUI(document.getElementById('c')); }
+function render() { if (!allowedView(S.view)) S.view = 'dash'; killCharts(); ({ dash: vDash, reading: vReading, consumers: vCons, reports: vReports, mreports: vMRep, log: vLog })[S.view](document.getElementById('c')); lockUI(document.getElementById('c')); }
 const dk = () => document.body.classList.contains('dark-theme'), ax = () => dk() ? '#8db3c2' : '#52708a', gr = () => dk() ? 'rgba(255,255,255,.07)' : 'rgba(10,50,65,.08)';
 const PAL = ['#1565c0','#00a896','#ff7a59','#f5a524','#7c5cff','#1f9d76'];
 const cfg = (type, labels, sets) => ({ type, data: { labels, datasets: sets }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode:'index', intersect:false }, plugins: { legend: { labels: { color: ax(), font: { size: 11 } } } }, scales: { x: { ticks: { color: ax(), font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: ax() }, grid: { color: gr() } } } } });
 const ds = (type, label, data, c) => type === 'bar' ? { label, data, backgroundColor: c, borderRadius: 3 } : { label, data, borderColor: c, backgroundColor: c + '33', tension: .3, spanGaps: true, borderWidth: 2, pointRadius: 2.5 };
 async function mk(id, c) { if (typeof Chart === 'undefined') { try { await RK.ensure.chart(); } catch (e) {} } const cv = document.getElementById(id); if (cv && typeof Chart !== 'undefined') UI.charts[id] = new Chart(cv.getContext('2d'), c); }
 
-/* dashboard */
+/* dashboard, meters, readings (v14) */
+/* ===== v14: statuses, modes, helpers ===== */
+const ST = { ok:['عادی','Normal'], closed:['تعطیل','Closed'], broken:['خراب','Faulty'], stolen:['سرقت رفته','Stolen'] };
+const stOf = r => r.status || (r.closed ? 'closed' : 'ok');
+const stL = k => ST[k] ? L(ST[k][0], ST[k][1]) : (k || '—');
+const stTag = k => `<span class="tag ${k === 'ok' ? 'tag-green' : k === 'closed' ? 'tag-amber' : 'tag-red'}">${esc(stL(k))}</span>`;
+const MODEL = { meter:['عدد کنتور','Meter value'], volume:['حجم مصرفی','Volume'], avg:['میانگین','Average'], derived:['محاسبه‌شده','Calculated'], none:['—','—'] };
+const modeOf = r => r.mode || 'meter';
+const modeL = r => { const m = modeOf(r); return MODEL[m] ? L(MODEL[m][0], MODEL[m][1]) : m; };
+const typeOf = c => (c.derived && c.derived.length) ? 'derived' : c.noMeter ? 'nometer' : 'meter';
+const typeL = c => ({ derived: L('محاسبه از کنتورهای دیگر','Calculated'), nometer: L('بدون کنتور','No meter'), meter: L('دارای کنتور','Metered') })[typeOf(c)];
+const byCode = (a, b) => String(a.code || '').localeCompare(String(b.code || ''), 'en', { numeric: true });
+const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fa');
+const normQ = s => String(s || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, '');
+const matchQ = (c, q) => !q || normQ(c.name + ' ' + c.code).includes(normQ(q));
+const periodOf = (y, m) => r => r.jy === y && (!m || r.jm === m);
+const latestIn = (rs) => { const o = {}; rs.forEach(r => { const p = o[r.consumerId]; if (!p || (r.periodSerial || 0) >= (p.periodSerial || 0)) o[r.consumerId] = r; }); return o; };
+const pct = (a, b) => b ? (a / b * 100) : null;
+const deriveVol = (c, y, m) => {   // sum / difference of other meters' volumes in the same month
+  let total = 0; const parts = [], missing = [];
+  (c.derived || []).forEach(it => {
+    const base = S.consumers.find(x => x.id === it.id); if (!base) return;
+    const rs = S.readings.filter(r => r.consumerId === it.id && r.jy === y && r.jm === m).sort((a, b) => (b.periodSerial || 0) - (a.periodSerial || 0));
+    if (!rs.length) { missing.push(base); return; }
+    const v = cons(rs[0]); total += it.op === '-' ? -v : v; parts.push({ base, op: it.op === '-' ? '-' : '+', v });
+  });
+  return { total: Math.round(total * 100) / 100, parts, missing };
+};
+
+/* ===== dashboard ===== */
 function vDash(c) {
-  title(L('داشبورد کنتوربرداری','Meter reading dashboard'), L('مصرف، تولید و دبی','Consumption, production and flow'));
-  const t = todayJ(), a = agg(S.readings.filter(r => inYM(r, t.year, t.month)));
-  const flows = S.readings.filter(r => inYM(r, t.year, t.month) && r.group !== 'buy').map(flowLs).filter(x => x != null);
-  const buyR = S.readings.filter(r => inYM(r, t.year, t.month) && grpOf(r) === 'buy'), buyFlow = buyR.map(flowLs).filter(x => x != null).reduce((s, x) => s + x, 0);
+  title(L('داشبورد کنتوربرداری','Meter reading dashboard'), L('پیشرفت قرائت، مصرف، تولید و مقایسه ماه‌ها','Reading progress, consumption, production and monthly comparison'));
+  const t = todayJ(); if (!UI.dy) { UI.dy = t.year; UI.dm = t.month; }
+  const ys = new Set([t.year]); S.readings.forEach(r => r.jy && ys.add(r.jy));
+  const inP = S.readings.filter(periodOf(UI.dy, UI.dm)), a = agg(inP), last = latestIn(inP);
+  const active = S.consumers.filter(x => x.status !== 'inactive'), readSet = active.filter(x => last[x.id]), unread = active.filter(x => !last[x.id]);
+  const cnt = k => active.filter(x => last[x.id] && stOf(last[x.id]) === k).length;
+  const prog = pct(readSet.length, active.length);
+  const pm = UI.dm === 1 ? { y: UI.dy - 1, m: 12 } : { y: UI.dy, m: UI.dm - 1 }, pa = agg(S.readings.filter(periodOf(pm.y, pm.m)));
+  const ya = agg(S.readings.filter(periodOf(UI.dy - 1, UI.dm)));
+  const delta = (cur, old) => old > 0 ? (cur - old) / old * 100 : null;
+  const dTxt = v => v == null ? '—' : (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + num(Math.abs(v), 1) + '٪';
+  const flows = inP.filter(r => grpOf(r) === 'buy').map(flowLs).filter(x => x != null).reduce((s, x) => s + x, 0);
   const k = (l, v, u, col) => `<div class="card kpi" style="--k:${col};margin:0"><div class="kpi-label">${l}</div><div class="kpi-value">${v} <small style="font-size:11px;color:var(--text-dim);font-weight:500">${u}</small></div></div>`;
-  c.innerHTML = `<div class="grid kpi-row">${k(L('تعداد کنتور / انشعاب','Meters'), D(S.consumers.length), '', 'var(--violet)')}${k(L('تولید / ورودی ماه جاری','Production this month'), num(a.buy, 0), 'm³', 'var(--accent-2)')}${k(L('مصرف فروش ماه جاری','Consumption this month'), num(a.sales, 0), 'm³', 'var(--green)')}${k(L('دبی متوسط ورودی','Avg inlet flow'), num(buyFlow, 2), 'L/s', 'var(--amber)')}${k(L('اختلاف تولید و مصرف','Production – consumption gap'), a.lossPct == null ? '—' : num(a.lossPct, 1) + '٪', '', a.lossPct > 20 ? 'var(--red)' : 'var(--green)')}</div>
-  <div class="charts-grid"><div class="chart-card"><div class="ct">${L('مصرف گروه‌ها در ماه جاری','Group consumption this month')}</div><div class="chart-box"><canvas id="d1"></canvas></div></div>
-  <div class="chart-card"><div class="ct">${L('تولید و مصرف — ماهانه','Production vs consumption — monthly')}</div><div class="chart-box"><canvas id="d2"></canvas></div></div></div>`;
-  mk('d1', { type: 'doughnut', data: { labels: SALES.map(gL), datasets: [{ data: SALES.map(k => a.by[k]), backgroundColor: PAL }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: ax() } } } } });
-  const ms = Array.from({ length: 12 }, (_, i) => agg(S.readings.filter(r => inYM(r, t.year, i + 1))));
+  const grpRows = Object.keys(GROUPS).map(g => { const ms = active.filter(x => x.group === g), rd = ms.filter(x => last[x.id]).length; return { g, n: ms.length, rd, vol: a.by[g] || 0 }; });
+  const totalSales = a.sales || 0;
+  c.innerHTML = `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="min-width:110px"><label>${L('سال','Year')}</label><select id="dy">${[...ys].sort((x, y) => y - x).map(y => `<option value="${y}" ${y === UI.dy ? 'selected' : ''}>${D(y)}</option>`).join('')}</select></div><div class="field" style="min-width:130px"><label>${L('ماه','Month')}</label><select id="dm">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === UI.dm ? 'selected' : ''}>${mN(i + 1)}</option>`).join('')}</select></div><div style="flex:1;min-width:200px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">${L('پیشرفت قرائت ماه','Reading progress')}: <b>${prog == null ? '—' : D(num(prog, 0)) + '٪'}</b> (${D(readSet.length)} / ${D(active.length)})</div><div style="height:12px;border-radius:7px;background:var(--surface-2,#e6eef2);overflow:hidden"><div style="height:100%;width:${prog || 0}%;background:linear-gradient(90deg,#00a896,#1565c0)"></div></div></div></div></div>
+  <div class="grid kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${k(L('تعداد کل کنتورها','Total meters'), D(S.consumers.length), '', 'var(--violet)')}${k(L('قرائت‌شده','Read'), D(readSet.length), '', 'var(--green)')}${k(L('قرائت‌نشده','Not read'), D(unread.length), '', unread.length ? 'var(--amber)' : 'var(--green)')}${k(L('تعطیل','Closed'), D(cnt('closed')), '', 'var(--amber)')}${k(L('خراب','Faulty'), D(cnt('broken')), '', 'var(--red)')}${k(L('سرقت رفته','Stolen'), D(cnt('stolen')), '', 'var(--red)')}</div>
+  <div class="grid kpi-row" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${k(L('تولید / ورودی','Production'), num(a.buy, 0), 'm³', 'var(--accent-2)')}${k(L('مصرف','Consumption'), num(a.sales, 0), 'm³', 'var(--green)')}${k(L('اختلاف تولید و مصرف','Gap'), a.lossPct == null ? '—' : num(a.lossPct, 1) + '٪', '', a.lossPct > 20 ? 'var(--red)' : 'var(--green)')}${k(L('مصرف نسبت به ماه قبل','vs previous month'), dTxt(delta(a.sales, pa.sales)), '', 'var(--violet)')}${k(L('مصرف نسبت به همین ماه سال قبل','vs same month last year'), dTxt(delta(a.sales, ya.sales)), '', 'var(--violet)')}${k(L('دبی متوسط ورودی','Avg inlet flow'), num(flows, 2), 'L/s', 'var(--amber)')}</div>
+  <div class="card" style="padding:0;margin-top:12px"><div style="padding:12px 14px;font-weight:700">${L('مصرف هر بخش (برای جزئیات و خروجی روی ردیف بزنید)','Consumption by section (tap a row for details & export)')}</div><div class="table-wrap" style="border:none"><table><thead><tr><th>${L('بخش','Section')}</th><th>${L('کنتورها','Meters')}</th><th>${L('قرائت‌شده','Read')}</th><th>${L('حجم (m³)','Volume (m³)')}</th><th>${L('سهم','Share')}</th></tr></thead><tbody>${grpRows.map(x => `<tr data-g="${x.g}" style="cursor:pointer"><td class="cell-strong">${esc(gL(x.g))}</td><td class="cell-mono">${D(x.n)}</td><td class="cell-mono">${D(x.rd)}</td><td class="cell-mono">${num(x.vol, 1)}</td><td class="cell-mono">${x.g === 'buy' ? '—' : (totalSales ? num(x.vol / totalSales * 100, 1) + '٪' : '—')}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="charts-grid"><div class="chart-card"><div class="ct">${L('مصرف گروه‌ها در ماه انتخاب‌شده','Group consumption')}</div><div class="chart-box"><canvas id="d1"></canvas></div></div>
+  <div class="chart-card"><div class="ct">${L('تولید و مصرف — ماه‌های سال','Production vs consumption — months')}</div><div class="chart-box"><canvas id="d2"></canvas></div></div>
+  <div class="chart-card"><div class="ct">${L('مقایسهٔ مصرف ماه‌ها به تفکیک بخش','Monthly consumption by section')}</div><div class="chart-box"><canvas id="d3"></canvas></div></div>
+  <div class="chart-card"><div class="ct">${L('بیشترین مصرف‌کنندگان ماه','Top consumers of the month')}</div><div class="chart-box"><canvas id="d4"></canvas></div></div></div>
+  ${unread.length ? `<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">${L('کنتورهای قرائت‌نشده این ماه','Unread meters this month')} (${D(unread.length)})</summary><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${unread.sort(byCode).map(x => `<span class="tag tag-amber">${esc(x.code)} — ${esc(x.name)}</span>`).join('')}</div></details>` : ''}`;
+  document.getElementById('dy').onchange = e => { UI.dy = +e.target.value; vDash(c); lockUI(c); }; document.getElementById('dm').onchange = e => { UI.dm = +e.target.value; vDash(c); lockUI(c); };
+  c.querySelectorAll('tr[data-g]').forEach(tr => tr.onclick = () => { if (!allowedView('mreports')) return; UI.mr = Object.assign(UI.mr || {}, { type: 'read', y: UI.dy, m: UI.dm, g: tr.dataset.g, c: '' }); S.view = 'mreports'; shell(); render(); });
+  mk('d1', { type: 'doughnut', data: { labels: SALES.map(gL), datasets: [{ data: SALES.map(k2 => a.by[k2]), backgroundColor: PAL }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: ax() } } } } });
+  const ms = Array.from({ length: 12 }, (_, i) => agg(S.readings.filter(periodOf(UI.dy, i + 1))));
   mk('d2', cfg('bar', Array.from({ length: 12 }, (_, i) => mN(i + 1)), [ds('bar', L('تولید','Production'), ms.map(x => +x.buy.toFixed(1)), '#1565c0'), ds('bar', L('مصرف','Consumption'), ms.map(x => +x.sales.toFixed(1)), '#00a896')]));
+  const st3 = cfg('bar', Array.from({ length: 12 }, (_, i) => mN(i + 1)), SALES.map((g, i) => ds('bar', gL(g), ms.map(x => +x.by[g].toFixed(1)), PAL[i]))); st3.options.scales.x.stacked = true; st3.options.scales.y.stacked = true; mk('d3', st3);
+  const top = Object.values(last).filter(r => grpOf(r) !== 'buy').sort((x, y) => cons(y) - cons(x)).slice(0, 8), c4 = cfg('bar', top.map(r => r.consumerName), [ds('bar', 'm³', top.map(r => +cons(r).toFixed(1)), '#7c5cff')]); c4.options.indexAxis = 'y'; mk('d4', c4);
 }
 
-/* consumers */
+/* ===== meters register ===== */
 function vCons(c) {
   title(L('کنتورها و انشعابات','Meters & connections'), L('فهرست کنتورهای ثبت‌شده','Registered meters'));
-  const q = (UI.f.q || '').toLowerCase(), rows = S.consumers.filter(x => !q || ((x.name || '') + (x.code || '')).toLowerCase().includes(q)).sort((a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }));
-  c.innerHTML = `<div class="toolbar"><button class="btn btn-primary" id="add">＋ ${L('افزودن کنتور','Add meter')}</button><div class="search">🔍<input id="q" value="${esc(UI.f.q || '')}" placeholder="${L('جستجو...','Search...')}"></div><div id="ex">${RK.exportBarHTML()}</div></div>
-  <div class="card" style="padding:0"><div class="table-wrap" style="border:none"><table><thead><tr><th>${L('کد','Code')}</th><th>${L('نام','Name')}</th><th>${L('گروه','Group')}</th><th>${L('وضعیت','Status')}</th><th></th></tr></thead><tbody>${rows.length ? rows.map(x => `<tr><td class="cell-mono cell-strong">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(gL(x.group))}</td><td><span class="tag ${x.status === 'inactive' ? 'tag-red' : x.status === 'suspended' ? 'tag-amber' : 'tag-green'}">${x.status === 'inactive' ? L('غیرفعال','Inactive') : x.status === 'suspended' ? L('معلق','Suspended') : L('فعال','Active')}</span></td><td><div class="row-actions"><span class="icon-sm" data-e="${x.id}">✎</span><span class="icon-sm" data-d="${x.id}">🗑</span></div></td></tr>`).join('') : `<tr><td colspan="5"><div class="empty"><h4>${L('کنتوری ثبت نشده','No meters')}</h4></div></td></tr>`}</tbody></table></div></div>`;
-  add.onclick = () => consForm(null);
-  q_.oninput = null; document.getElementById('q').oninput = e => { UI.f.q = e.target.value; const p = e.target.selectionStart; vCons(c); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(p, p); };
+  const q = UI.f.q || '', rows = S.consumers.filter(x => matchQ(x, q)).sort(byCode);
+  c.innerHTML = `<div class="toolbar"><button class="btn btn-primary" id="add">＋ ${L('افزودن کنتور','Add meter')}</button><div class="search">🔍<input id="q" value="${esc(q)}" placeholder="${L('جستجو...','Search...')}"></div><div id="ex">${RK.exportBarHTML()}</div></div>
+  <div class="card" style="padding:0"><div class="table-wrap" style="border:none"><table><thead><tr><th>${L('کد','Code')}</th><th>${L('نام','Name')}</th><th>${L('گروه','Group')}</th><th>${L('نوع','Type')}</th><th>${L('وضعیت','Status')}</th><th></th></tr></thead><tbody>${rows.length ? rows.map(x => `<tr><td class="cell-mono cell-strong">${esc(x.code)}</td><td>${esc(x.name)}</td><td>${esc(gL(x.group))}</td><td>${esc(typeL(x))}${typeOf(x) === 'derived' ? `<div style="font-size:11px;color:var(--text-muted)">${(x.derived || []).map(it => (it.op === '-' ? '− ' : '+ ') + esc((S.consumers.find(y => y.id === it.id) || {}).name || '?')).join(' ')}</div>` : ''}</td><td><span class="tag ${x.status === 'inactive' ? 'tag-red' : x.status === 'suspended' ? 'tag-amber' : 'tag-green'}">${x.status === 'inactive' ? L('غیرفعال','Inactive') : x.status === 'suspended' ? L('معلق','Suspended') : L('فعال','Active')}</span></td><td><div class="row-actions"><span class="icon-sm" data-e="${x.id}">✎</span><span class="icon-sm" data-d="${x.id}">🗑</span></div></td></tr>`).join('') : `<tr><td colspan="6"><div class="empty"><h4>${L('کنتوری ثبت نشده','No meters')}</h4></div></td></tr>`}</tbody></table></div></div>`;
+  document.getElementById('add').onclick = () => consForm(null);
+  document.getElementById('q').oninput = e => { UI.f.q = e.target.value; const p = e.target.selectionStart; vCons(c); lockUI(c); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(p, p); };
   c.querySelectorAll('[data-e]').forEach(b => b.onclick = () => consForm(S.consumers.find(x => x.id === b.dataset.e)));
   c.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const x = S.consumers.find(y => y.id === b.dataset.d); modal(L('حذف کنتور','Delete meter'), esc(x.name), async () => { await deleteDoc(doc(db, 'consumers', x.id)); logAct(L('حذف کنتور','Deleted meter'), x.code); }, L('حذف','Delete')); });
-  RK.bindExport(document.getElementById('ex'), async () => ({ title: L('فهرست کنتورها','Meter register'), subtitle: '', meta: [], sections: [{ title: L('کنتورها','Meters'), table: { head: [L('کد','Code'), L('نام','Name'), L('گروه','Group'), L('وضعیت','Status')], rows: rows.map(x => [x.code, x.name, gL(x.group), x.status || 'active']) } }] }), () => 'meters', toast);
+  RK.bindExport(document.getElementById('ex'), async () => ({ title: L('فهرست کنتورها','Meter register'), subtitle: '', meta: [], sections: [{ title: L('کنتورها','Meters'), table: { head: [L('کد','Code'), L('نام','Name'), L('گروه','Group'), L('نوع','Type'), L('وضعیت','Status')], rows: rows.map(x => [x.code, x.name, gL(x.group), typeL(x), x.status || 'active']) } }] }), () => 'meters', toast);
 }
-const q_ = {};
 function consForm(ex) {
-  modal(ex ? L('ویرایش کنتور','Edit meter') : L('افزودن کنتور','Add meter'), fld('code', L('کد کنتور','Meter code'), ex && ex.code) + fld('name', L('نام','Name'), ex && ex.name) + sel('grp', L('گروه','Group'), Object.keys(GROUPS).map(k => [k, gL(k)]), ex ? ex.group : 'org') + sel('st', L('وضعیت','Status'), [['active', L('فعال','Active')], ['suspended', L('معلق','Suspended')], ['inactive', L('غیرفعال','Inactive')]], ex ? ex.status : 'active'), async m => {
+  const others = S.consumers.filter(x => !ex || x.id !== ex.id).sort(byName);
+  const rowH = (it) => `<div class="drow" style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><select class="dop" style="width:84px"><option value="+" ${it.op !== '-' ? 'selected' : ''}>＋ ${L('جمع','Add')}</option><option value="-" ${it.op === '-' ? 'selected' : ''}>− ${L('تفریق','Subtract')}</option></select><select class="did" style="flex:1">${others.map(x => `<option value="${esc(x.id)}" ${x.id === it.id ? 'selected' : ''}>${esc(x.name)} (${esc(x.code)})</option>`).join('')}</select><span class="icon-sm" onclick="this.parentNode.remove()">🗑</span></div>`;
+  const body = fld('code', L('کد کنتور','Meter code'), ex && ex.code) + fld('name', L('نام','Name'), ex && ex.name) + sel('grp', L('گروه','Group'), Object.keys(GROUPS).map(k => [k, gL(k)]), ex ? ex.group : 'org') + sel('st', L('وضعیت','Status'), [['active', L('فعال','Active')], ['suspended', L('معلق','Suspended')], ['inactive', L('غیرفعال','Inactive')]], ex ? ex.status : 'active')
+    + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="nom" ${ex && ex.noMeter ? 'checked' : ''}> ${L('بدون کنتور (فقط حجم مصرفی ماهانه ثبت می‌شود)','No meter (only monthly volume is entered)')}</label>`
+    + `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="der" ${ex && ex.derived && ex.derived.length ? 'checked' : ''}> ${L('حجم مصرفی از جمع / تفریق کنتورهای دیگر محاسبه شود (کنتور مادر)','Volume calculated from other meters (parent meter)')}</label>`
+    + `<div id="dbox" style="display:none;border:1px dashed var(--border,#b9c9d2);border-radius:10px;padding:10px;margin-top:6px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${L('کنتورهای مبنا را انتخاب کنید؛ مثلاً کنتور مادر با «جمع» و انشعابات پس از آن با «تفریق». حجم این کنتور هنگام ثبت قرائت هر ماه خودکار محاسبه می‌شود.','Pick base meters, e.g. the parent meter with “Add” and the branches after it with “Subtract”. The volume is calculated automatically when the monthly reading is entered.')}</div><div id="dl">${(ex && ex.derived || []).map(rowH).join('')}</div><button class="btn btn-ghost btn-sm" type="button" id="dadd">＋ ${L('افزودن کنتور مبنا','Add base meter')}</button></div>`;
+  modal(ex ? L('ویرایش کنتور','Edit meter') : L('افزودن کنتور','Add meter'), body, async m => {
     const code = gv(m, 'code').trim(), name = gv(m, 'name').trim(); if (!code || !name) { toast(L('کد و نام الزامی است','Code and name required')); return false; }
-    const rec = { code, name, group: gv(m, 'grp'), status: gv(m, 'st') };
+    const derived = m.querySelector('#der').checked ? [...m.querySelectorAll('#dl .drow')].map(r => ({ id: r.querySelector('.did').value, op: r.querySelector('.dop').value })).filter(x => x.id) : [];
+    if (m.querySelector('#der').checked && !derived.length) { toast(L('حداقل یک کنتور مبنا انتخاب کنید','Add at least one base meter')); return false; }
+    const rec = { code, name, group: gv(m, 'grp'), status: gv(m, 'st'), noMeter: m.querySelector('#nom').checked || derived.length > 0, derived };
     if (ex) await updateDoc(doc(db, 'consumers', ex.id), rec); else await addDoc(collection(db, 'consumers'), Object.assign({ createdAt: new Date().toISOString() }, rec));
     logAct(L('ثبت کنتور','Saved meter'), code); toast(L('ذخیره شد','Saved'));
   });
+  const m = document.querySelector('.modal'), sync = () => { m.querySelector('#dbox').style.display = m.querySelector('#der').checked ? 'block' : 'none'; if (m.querySelector('#der').checked) m.querySelector('#nom').checked = true; };
+  m.querySelector('#der').onchange = sync; m.querySelector('#dadd').onclick = () => { if (!others.length) return; m.querySelector('#dl').insertAdjacentHTML('beforeend', rowH({ id: others[0].id, op: '+' })); }; sync();
 }
 
-/* readings */
+/* ===== readings ===== */
+function lastRead(id) { return S.readings.filter(r => r.consumerId === id && !r.closed && modeOf(r) === 'meter' && r.newReading != null).sort((a, b) => b.periodSerial - a.periodSerial)[0]; }
 function vReading(c) {
-  title(L('قرائت کنتور','Meter reading'), L('ثبت عدد کنتور؛ مصرف و دبی خودکار محاسبه می‌شود','Enter the meter value; consumption and flow are computed automatically'));
-  const q = (UI.f.rq || '').toLowerCase(), rows = S.readings.filter(r => !q || ((r.consumerName || '') + (r.consumerCode || '')).toLowerCase().includes(q)).sort((a, b) => (b.periodSerial || 0) - (a.periodSerial || 0));
-  c.innerHTML = `<div class="toolbar"><button class="btn btn-primary" id="add">＋ ${L('ثبت قرائت','New reading')}</button><div class="search">🔍<input id="q" value="${esc(UI.f.rq || '')}" placeholder="${L('جستجو...','Search...')}"></div><div id="ex">${RK.exportBarHTML()}</div></div>
-  <div class="card" style="padding:0"><div class="table-wrap" style="border:none;max-height:68vh;overflow:auto"><table><thead><tr><th>${L('کد','Code')}</th><th>${L('کنتور','Meter')}</th><th>${L('تاریخ','Date')}</th><th>${L('قبلی','Previous')}</th><th>${L('جدید','New')}</th><th>${L('مصرف (m³)','Consumption (m³)')}</th><th>${L('دبی (L/s)','Flow (L/s)')}</th><th></th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td class="cell-mono">${esc(r.consumerCode)}</td><td class="cell-strong">${esc(r.consumerName)}</td><td class="cell-mono">${fmtJ(r)}</td><td class="cell-mono">${num(r.prevReading, 1)}</td><td class="cell-mono">${num(r.newReading, 1)}</td><td class="cell-mono">${r.closed ? L('تعطیل','Closed') : num(r.consumption, 1)}</td><td class="cell-mono">${r.closed ? '—' : num(flowLs(r), 3)}</td><td><div class="row-actions"><span class="icon-sm" data-d="${r.id}">🗑</span></div></td></tr>`).join('') : `<tr><td colspan="8"><div class="empty"><h4>${L('قرائتی ثبت نشده','No readings')}</h4></div></td></tr>`}</tbody></table></div></div>`;
-  document.getElementById('add').onclick = readForm;
-  document.getElementById('q').oninput = e => { UI.f.rq = e.target.value; const p = e.target.selectionStart; vReading(c); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(p, p); };
+  title(L('قرائت کنتور','Meter reading'), L('ثبت قرائت، حجم مصرفی یا میانگین؛ فهرست بر اساس کد کنتور','Enter reading, volume or average; list ordered by meter code'));
+  const t = todayJ(); if (UI.ry == null) { UI.ry = t.year; UI.rm = t.month; }
+  const ys = new Set([t.year]); S.readings.forEach(r => r.jy && ys.add(r.jy));
+  const q = UI.f.rq || '', rows = S.readings.filter(r => (!UI.ry || r.jy === UI.ry) && (!UI.rm || r.jm === UI.rm) && (!UI.rs || stOf(r) === UI.rs) && (!q || normQ((r.consumerName || '') + ' ' + (r.consumerCode || '') + ' ' + (r.notes || '')).includes(normQ(q)))).sort((a, b) => String(a.consumerCode || '').localeCompare(String(b.consumerCode || ''), 'en', { numeric: true }) || (a.periodSerial || 0) - (b.periodSerial || 0));
+  const unread = (UI.ry && UI.rm) ? S.consumers.filter(x => x.status !== 'inactive' && !S.readings.some(r => r.consumerId === x.id && r.jy === UI.ry && r.jm === UI.rm)).sort(byCode) : [];
+  c.innerHTML = `<div class="toolbar"><button class="btn btn-primary" id="add">＋ ${L('ثبت قرائت','New reading')}</button><div class="search">🔍<input id="q" value="${esc(q)}" placeholder="${L('جستجوی نام، کد یا توضیحات...','Search name, code or notes...')}"></div><select id="ry"><option value="0">${L('همه سال‌ها','All years')}</option>${[...ys].sort((a, b) => b - a).map(y => `<option value="${y}" ${y === UI.ry ? 'selected' : ''}>${D(y)}</option>`).join('')}</select><select id="rm"><option value="0">${L('همه ماه‌ها','All months')}</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === UI.rm ? 'selected' : ''}>${mN(i + 1)}</option>`).join('')}</select><select id="rs"><option value="">${L('همه وضعیت‌ها','All statuses')}</option>${Object.keys(ST).map(k => `<option value="${k}" ${UI.rs === k ? 'selected' : ''}>${stL(k)}</option>`).join('')}</select><div id="ex">${RK.exportBarHTML()}</div></div>
+  ${unread.length ? `<details class="card" style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;color:var(--amber,#b26a00)">${L('قرائت‌نشده در این ماه','Not yet read this month')}: ${D(unread.length)}</summary><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${unread.map(x => `<span class="tag tag-amber">${esc(x.code)} — ${esc(x.name)}</span>`).join('')}</div></details>` : ''}
+  <div class="card" style="padding:0"><div class="table-wrap" style="border:none;max-height:66vh;overflow:auto"><table><thead><tr><th>${L('کد','Code')}</th><th>${L('کنتور','Meter')}</th><th>${L('تاریخ','Date')}</th><th>${L('روش','Method')}</th><th>${L('قبلی','Previous')}</th><th>${L('جدید','New')}</th><th>${L('حجم مصرفی (m³)','Volume (m³)')}</th><th>${L('دبی (L/s)','Flow (L/s)')}</th><th>${L('وضعیت','Status')}</th><th>${L('توضیحات','Notes')}</th><th></th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td class="cell-mono">${esc(r.consumerCode)}</td><td class="cell-strong">${esc(r.consumerName)}</td><td class="cell-mono">${fmtJ(r)}</td><td>${esc(modeL(r))}</td><td class="cell-mono">${modeOf(r) === 'meter' ? num(r.prevReading, 1) : '—'}</td><td class="cell-mono">${modeOf(r) === 'meter' && !r.closed ? num(r.newReading, 1) : '—'}</td><td class="cell-mono">${r.closed ? '—' : num(r.consumption, 1)}</td><td class="cell-mono">${r.closed ? '—' : num(flowLs(r), 3)}</td><td>${stTag(stOf(r))}</td><td style="max-width:220px;white-space:normal">${esc(r.notes || '')}</td><td><div class="row-actions"><span class="icon-sm" data-e="${r.id}">✎</span><span class="icon-sm" data-d="${r.id}">🗑</span></div></td></tr>`).join('') : `<tr><td colspan="11"><div class="empty"><h4>${L('قرائتی ثبت نشده','No readings')}</h4></div></td></tr>`}</tbody></table></div></div>`;
+  const re = () => { vReading(c); lockUI(c); };
+  document.getElementById('add').onclick = () => readForm(null);
+  document.getElementById('q').oninput = e => { UI.f.rq = e.target.value; const p = e.target.selectionStart; re(); const el = document.getElementById('q'); el.focus(); el.setSelectionRange(p, p); };
+  document.getElementById('ry').onchange = e => { UI.ry = +e.target.value; re(); }; document.getElementById('rm').onchange = e => { UI.rm = +e.target.value; re(); }; document.getElementById('rs').onchange = e => { UI.rs = e.target.value; re(); };
+  c.querySelectorAll('[data-e]').forEach(b => b.onclick = () => readForm(S.readings.find(x => x.id === b.dataset.e)));
   c.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const r = S.readings.find(x => x.id === b.dataset.d); modal(L('حذف قرائت','Delete reading'), esc(r.consumerName + ' — ' + r.date), async () => { await deleteDoc(doc(db, 'readings', r.id)); logAct(L('حذف قرائت','Deleted reading'), r.consumerCode + ' ' + r.date); }, L('حذف','Delete')); });
-  RK.bindExport(document.getElementById('ex'), async () => ({ title: L('قرائت کنتورها','Meter readings'), subtitle: '', meta: [], sections: [{ title: L('قرائت‌ها','Readings'), table: { head: [L('کد','Code'), L('کنتور','Meter'), L('تاریخ','Date'), L('قبلی','Prev'), L('جدید','New'), L('مصرف m³','m³'), L('دبی L/s','L/s')], rows: rows.map(r => [r.consumerCode, r.consumerName, fmtJ(r), num(r.prevReading, 1), num(r.newReading, 1), r.closed ? '—' : num(r.consumption, 1), r.closed ? '—' : num(flowLs(r), 3)]) } }] }), () => 'readings', toast);
+  RK.bindExport(document.getElementById('ex'), async () => ({ title: L('قرائت کنتورها','Meter readings'), subtitle: (UI.ry ? D(UI.ry) + ' ' : '') + (UI.rm ? mN(UI.rm) : ''), meta: [], sections: [{ title: L('قرائت‌ها','Readings'), table: { head: [L('کد','Code'), L('کنتور','Meter'), L('تاریخ','Date'), L('روش','Method'), L('قبلی','Prev'), L('جدید','New'), L('حجم m³','m³'), L('دبی L/s','L/s'), L('وضعیت','Status'), L('توضیحات','Notes')], rows: rows.map(r => [r.consumerCode, r.consumerName, fmtJ(r), modeL(r), modeOf(r) === 'meter' ? num(r.prevReading, 1) : '—', modeOf(r) === 'meter' && !r.closed ? num(r.newReading, 1) : '—', r.closed ? '—' : num(r.consumption, 1), r.closed ? '—' : num(flowLs(r), 3), stL(stOf(r)), r.notes || '']) } }] }), () => 'readings', toast);
 }
-function lastRead(id) { return S.readings.filter(r => r.consumerId === id && !r.closed).sort((a, b) => b.periodSerial - a.periodSerial)[0]; }
-function readForm() {
+function readForm(ex) {
   if (!S.consumers.length) { toast(L('ابتدا کنتور اضافه کنید','Add a meter first')); return; }
-  const act = S.consumers.filter(c => c.status !== 'inactive').sort((a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }));
-  modal(L('ثبت قرائت','New reading'), sel('cid', L('کنتور','Meter'), act.map(c => [c.id, c.code + ' — ' + c.name]), act[0].id) + dateF('dt', L('تاریخ قرائت (شمسی)','Reading date (Jalali)'), todayJ()) + fld('prev', L('عدد قبلی','Previous value'), '', 'number') + fld('neu', L('عدد جدید','New value'), '', 'number') + `<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="cl"> ${L('تعطیل / خراب','Closed / faulty')}</label><div class="notice" id="pv" style="margin:0"></div>`, async m => {
-    const c = S.consumers.find(x => x.id === gv(m, 'cid')), d = dateV(m, 'dt'), closed = m.querySelector('#cl').checked;
-    const prev = Number(toEn(gv(m, 'prev'))) || 0, neu = Number(toEn(gv(m, 'neu')));
-    if (!closed && (gv(m, 'neu') === '' || isNaN(neu))) { toast(L('عدد جدید را وارد کنید','Enter the new value')); return false; }
-    if (!closed && neu < prev) { toast(L('عدد جدید نمی‌تواند کمتر از قبلی باشد','New value cannot be lower than previous')); return false; }
-    await addDoc(collection(db, 'readings'), { consumerId: c.id, consumerCode: c.code, consumerName: c.name, group: c.group, date: `${d.y}/${pad(d.m)}/${pad(d.d)}`, periodSerial: serial(d.y, d.m, d.d), jy: d.y, jm: d.m, prevReading: prev, newReading: closed ? prev : neu, consumption: closed ? 0 : Math.round((neu - prev) * 100) / 100, closed, notes: '', agent: 'rostampour', agentRole: 'admin', createdAt: new Date().toISOString() });
-    logAct(L('ثبت قرائت','Reading saved'), c.code); toast(L('قرائت ثبت شد','Reading saved'));
+  const act = S.consumers.filter(c => c.status !== 'inactive' || (ex && c.id === ex.consumerId)).sort(byName);
+  const p0 = ex ? (() => { const mm = String(ex.date).split('/'); return { year: +mm[0], month: +mm[1], day: +mm[2] }; })() : todayJ();
+  const optsH = (qq, cur) => act.filter(c => matchQ(c, qq) || c.id === cur).map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)} — ${esc(c.code)}</option>`).join('');
+  const body = `<div class="field"><label>${L('جستجوی کنتور (نام یا مشخصات)','Find meter (name or details)')}</label><input id="msq" type="search" placeholder="${L('بنویسید...','Type...')}" ${ex ? 'disabled' : ''}></div><div class="field"><label>${L('کنتور (به ترتیب حروف الفبا)','Meter (alphabetical)')}</label><select id="cid" size="${ex ? 1 : 5}" ${ex ? 'disabled' : ''} style="${ex ? '' : 'height:auto'}">${optsH('', ex ? ex.consumerId : act[0].id)}</select></div>`
+    + dateF('dt', L('تاریخ قرائت (شمسی)','Reading date (Jalali)'), p0)
+    + sel('stt', L('وضعیت کنتور','Meter condition'), Object.keys(ST).map(k => [k, stL(k)]), ex ? stOf(ex) : 'ok')
+    + `<div id="mm"></div><div class="field"><label>${L('توضیحات','Notes')}</label><textarea id="nt" rows="2" style="width:100%">${esc(ex ? ex.notes || '' : '')}</textarea></div><div class="notice" id="pv" style="margin:0"></div>`;
+  modal(ex ? L('ویرایش قرائت','Edit reading') : L('ثبت قرائت','New reading'), body, async m => {
+    const c = S.consumers.find(x => x.id === gv(m, 'cid')); if (!c) { toast(L('کنتور را انتخاب کنید','Select a meter')); return false; }
+    const d = dateV(m, 'dt'), status = gv(m, 'stt'), mode = status === 'ok' ? ((m.querySelector('input[name=md]:checked') || {}).value || '') : 'none';
+    const base = { consumerId: c.id, consumerCode: c.code, consumerName: c.name, group: c.group, date: `${d.y}/${pad(d.m)}/${pad(d.d)}`, periodSerial: serial(d.y, d.m, d.d), jy: d.y, jm: d.m, status, closed: status !== 'ok', notes: gv(m, 'nt').trim() };
+    let rec;
+    if (status !== 'ok') { const l = lastRead(c.id), pv = l ? l.newReading : 0; rec = Object.assign(base, { mode: 'none', avg: false, prevReading: typeOf(c) === 'meter' ? pv : null, newReading: typeOf(c) === 'meter' ? pv : null, consumption: 0 }); }
+    else if (mode === 'meter') {
+      const prev = Number(toEn(gv(m, 'prev'))) || 0, neu = Number(toEn(gv(m, 'neu')));
+      if (gv(m, 'neu') === '' || isNaN(neu)) { toast(L('عدد جدید را وارد کنید','Enter the new value')); return false; }
+      if (neu < prev) { toast(L('عدد جدید نمی‌تواند کمتر از قبلی باشد','New value cannot be lower than previous')); return false; }
+      rec = Object.assign(base, { mode: 'meter', avg: false, prevReading: prev, newReading: neu, consumption: Math.round((neu - prev) * 100) / 100 });
+    } else if (mode === 'derived') {
+      const dv = deriveVol(c, d.y, d.m); if (dv.missing.length) { toast(L('قرائت این ماه برای این کنتورها ثبت نشده: ', 'No reading this month for: ') + dv.missing.map(x => x.name).join('، ')); return false; }
+      if (dv.total < 0) { toast(L('حجم محاسبه‌شده منفی است؛ قرائت کنتورهای مبنا را بررسی کنید','Calculated volume is negative; check the base meters')); return false; }
+      rec = Object.assign(base, { mode: 'derived', avg: false, prevReading: null, newReading: null, consumption: dv.total, calcFrom: dv.parts.map(x => x.op + x.base.code + '=' + x.v).join(' ') });
+    } else if (mode === 'volume' || mode === 'avg') {
+      const v = Number(toEn(gv(m, 'vol'))); if (gv(m, 'vol') === '' || isNaN(v) || v < 0) { toast(L('حجم مصرفی را وارد کنید','Enter the volume')); return false; }
+      rec = Object.assign(base, { mode, avg: mode === 'avg', prevReading: null, newReading: null, consumption: Math.round(v * 100) / 100 });
+    } else { toast(L('روش ثبت را انتخاب کنید','Choose the entry method')); return false; }
+    if (rec.avg && !rec.notes) rec.notes = L('حجم به‌صورت میانگین ثبت شد','Volume entered as an average');
+    if (ex) { rec.updatedAt = new Date().toISOString(); await updateDoc(doc(db, 'readings', ex.id), rec); logAct(L('ویرایش قرائت','Reading edited'), c.code + ' ' + rec.date); toast(L('قرائت ویرایش شد','Reading updated')); }
+    else { await addDoc(collection(db, 'readings'), Object.assign({ agent: 'rostampour', agentRole: roleNow() || 'admin', createdAt: new Date().toISOString() }, rec)); logAct(L('ثبت قرائت','Reading saved'), c.code); toast(L('قرائت ثبت شد','Reading saved')); }
   });
-  const m = document.querySelector('.modal'), upd = () => { const l = lastRead(gv(m, 'cid')); m.querySelector('#prev').value = l ? l.newReading : 0; pv(); }, pv = () => { const p = Number(toEn(gv(m, 'prev'))) || 0, n = Number(toEn(gv(m, 'neu'))); m.querySelector('#pv').innerHTML = isNaN(n) || gv(m, 'neu') === '' ? L('عدد جدید را وارد کنید','Enter the new value') : L('مصرف: ','Consumption: ') + '<b>' + num(Math.max(0, n - p), 2) + '</b> m³'; };
-  m.querySelector('#cid').onchange = upd; m.querySelector('#prev').oninput = pv; m.querySelector('#neu').oninput = pv; upd();
+  const m = document.querySelector('.modal'), cidEl = m.querySelector('#cid');
+  const build = () => {
+    const c = S.consumers.find(x => x.id === cidEl.value); if (!c) return; const tp = typeOf(c), ok = gv(m, 'stt') === 'ok', d = dateV(m, 'dt'), box = m.querySelector('#mm');
+    if (!ok) { box.innerHTML = `<div class="notice">${L('برای این وضعیت، حجم مصرفی صفر ثبت می‌شود و در آمار مصرف نمی‌آید.','Volume is recorded as zero for this condition.')}</div>`; pvu(); return; }
+    const modes = tp === 'meter' ? [['meter', L('ثبت عدد کنتور','Meter value')], ['avg', L('ثبت حجم به‌صورت میانگین','Enter average volume')]] : tp === 'nometer' ? [['volume', L('حجم مصرفی ماه','Monthly volume')], ['avg', L('ثبت حجم به‌صورت میانگین','Enter average volume')]] : [['derived', L('محاسبهٔ خودکار از کنتورهای مبنا','Auto-calculated from base meters')], ['avg', L('ثبت حجم به‌صورت میانگین','Enter average volume')]];
+    const curMode = (box.dataset.c === c.id && m.querySelector('input[name=md]:checked')) ? m.querySelector('input[name=md]:checked').value : (ex && ex.consumerId === c.id && modes.some(x => x[0] === modeOf(ex)) && ok ? modeOf(ex) : modes[0][0]);
+    const l = lastRead(c.id), exm = ex && ex.consumerId === c.id;
+    box.dataset.c = c.id;
+    box.innerHTML = `<div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 10px">${modes.map(x => `<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="radio" name="md" value="${x[0]}" ${x[0] === curMode ? 'checked' : ''}> ${x[1]}</label>`).join('')}</div><div id="mi"></div>`;
+    const mi = box.querySelector('#mi'), cm = () => (box.querySelector('input[name=md]:checked') || {}).value;
+    const draw = () => {
+      const md = cm();
+      if (md === 'meter') mi.innerHTML = fld('prev', L('عدد قبلی','Previous value'), exm && modeOf(ex) === 'meter' ? ex.prevReading : (l ? l.newReading : 0), 'number') + fld('neu', L('عدد جدید','New value'), exm && modeOf(ex) === 'meter' ? ex.newReading : '', 'number');
+      else if (md === 'derived') { const dv = deriveVol(c, d.y, d.m); mi.innerHTML = `<div class="notice" style="margin:0">${dv.parts.map(x => `${x.op === '-' ? '−' : '+'} ${esc(x.base.name)}: <b>${num(x.v, 2)}</b> m³`).join('<br>') || ''}${dv.missing.length ? `<div style="color:var(--red,#d43439);margin-top:6px">${L('قرائت این ماه ثبت نشده: ','Missing this month: ')}${dv.missing.map(x => esc(x.name)).join('، ')}</div>` : ''}<div style="margin-top:6px">${L('حجم مصرفی محاسبه‌شده: ','Calculated volume: ')}<b>${num(dv.total, 2)}</b> m³</div></div>`; }
+      else mi.innerHTML = fld('vol', md === 'avg' ? L('حجم مصرفی (میانگین) m³','Average volume (m³)') : L('حجم مصرفی (m³)','Volume (m³)'), exm && ['volume', 'avg'].includes(modeOf(ex)) ? ex.consumption : '', 'number');
+      mi.querySelectorAll('input').forEach(i => i.oninput = pvu); pvu();
+    };
+    box.querySelectorAll('input[name=md]').forEach(r => r.onchange = draw); draw();
+  };
+  const pvu = () => {
+    const el = m.querySelector('#pv'), c = S.consumers.find(x => x.id === cidEl.value); if (!c || !el) return; const md = (m.querySelector('input[name=md]:checked') || {}).value, p = Number(toEn(gv(m, 'prev'))) || 0, n = Number(toEn(gv(m, 'neu')));
+    const d = dateV(m, 'dt'), dup = S.readings.some(r => r.consumerId === c.id && r.jy === d.y && r.jm === d.m && (!ex || r.id !== ex.id));
+    el.innerHTML = (md === 'meter' ? (gv(m, 'neu') === '' || isNaN(n) ? L('عدد جدید را وارد کنید','Enter the new value') : L('مصرف: ','Consumption: ') + '<b>' + num(Math.max(0, n - p), 2) + '</b> m³') : '') + (dup ? `<div style="color:var(--amber,#b26a00);margin-top:4px">${L('برای این کنتور در همین ماه قبلاً قرائت ثبت شده است.','A reading already exists for this meter in this month.')}</div>` : '');
+  };
+  const onMeter = () => { const c = S.consumers.find(x => x.id === cidEl.value); if (c) { const hint = typeOf(c) === 'nometer' ? L('این کنتور «بدون کنتور» است؛ فقط حجم مصرفی ماه را وارد کنید.','No-meter connection: enter the monthly volume only.') : typeOf(c) === 'derived' ? L('حجم این انشعاب از کنتورهای دیگر محاسبه می‌شود.','Volume is calculated from other meters.') : ''; m.querySelector('#pv').dataset.hint = hint; } build(); };
+  m.querySelector('#msq').oninput = e => { const cur = cidEl.value; cidEl.innerHTML = optsH(e.target.value, ''); if ([...cidEl.options].some(o => o.value === cur)) cidEl.value = cur; else if (cidEl.options.length) cidEl.selectedIndex = 0; onMeter(); };
+  cidEl.onchange = onMeter; m.querySelector('#stt').onchange = build; m.querySelector('#dt').querySelectorAll('select').forEach(s => s.addEventListener('change', () => { build(); }));
+  if (!ex) cidEl.selectedIndex = 0; onMeter();
+}
+
+/* ===== v14: management reports ===== */
+function vMRep(c) {
+  title(L('گزارش‌های مدیریتی کنتور','Meter management reports'), L('انتخاب ماه و سال، فیلتر بخش و شرکت، مرتب‌سازی و خروجی','Month/year, section & company filters, sorting and export'));
+  const t = todayJ(); const R = UI.mr = Object.assign({ type: 'mgmt', y: t.year, m: t.month, g: '', c: '', sort: 'code' }, UI.mr || {});
+  const ys = new Set([t.year]); S.readings.forEach(r => r.jy && ys.add(r.jy));
+  const types = [['mgmt', L('خلاصه مدیریتی (تولید، توزیع، مصرف)','Management summary')], ['read', L('کنتورهای قرائت‌شده در ماه','Meters read in the month')], ['abn', L('کنتورهای با وضعیت غیرعادی (خراب، سرقت، تعطیل)','Abnormal-status meters')], ['unread', L('کنتورهای قرائت‌نشده','Unread meters')]];
+  const cons2 = S.consumers.filter(x => !R.g || x.group === R.g).sort(byName);
+  c.innerHTML = `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+  <div class="field" style="min-width:200px"><label>${L('نوع گزارش','Report')}</label><select id="rt">${types.map(x => `<option value="${x[0]}" ${R.type === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>
+  <div class="field" style="min-width:100px"><label>${L('سال','Year')}</label><select id="ry2">${[...ys].sort((a, b) => b - a).map(y => `<option value="${y}" ${y === R.y ? 'selected' : ''}>${D(y)}</option>`).join('')}</select></div>
+  <div class="field" style="min-width:120px"><label>${L('ماه','Month')}</label><select id="rm2"><option value="0" ${!R.m ? 'selected' : ''}>${L('کل سال','Whole year')}</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${R.m === i + 1 ? 'selected' : ''}>${mN(i + 1)}</option>`).join('')}</select></div>
+  <div class="field" style="min-width:150px"><label>${L('بخش','Section')}</label><select id="rg"><option value="">${L('همه','All')}</option>${Object.keys(GROUPS).map(g => `<option value="${g}" ${R.g === g ? 'selected' : ''}>${esc(gL(g))}</option>`).join('')}</select></div>
+  <div class="field" style="min-width:170px"><label>${L('شرکت / مصرف‌کننده','Company / consumer')}</label><select id="rc"><option value="">${L('همه','All')}</option>${cons2.map(x => `<option value="${esc(x.id)}" ${R.c === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+  <div class="field" style="min-width:140px"><label>${L('مرتب‌سازی','Sort')}</label><select id="rso"><option value="code" ${R.sort === 'code' ? 'selected' : ''}>${L('کد کنتور','Meter code')}</option><option value="name" ${R.sort === 'name' ? 'selected' : ''}>${L('نام (الفبا)','Name (A-Z)')}</option><option value="vol" ${R.sort === 'vol' ? 'selected' : ''}>${L('حجم (زیاد به کم)','Volume (high→low)')}</option></select></div>
+  <div id="ex">${RK.exportBarHTML()}</div></div></div><div id="rbody"></div>`;
+  const re = () => { vMRep(c); lockUI(c); };
+  [['rt', 'type'], ['ry2', 'y'], ['rm2', 'm'], ['rg', 'g'], ['rc', 'c'], ['rso', 'sort']].forEach(([id, k]) => document.getElementById(id).onchange = e => { R[k] = ['y', 'm'].includes(k) ? +e.target.value : e.target.value; if (k === 'g') R.c = ''; re(); });
+  const periodRs = (y, m) => S.readings.filter(periodOf(y, m)), fil = r => (!R.g || grpOf(r) === R.g) && (!R.c || r.consumerId === R.c);
+  const srt = (a, b) => R.sort === 'name' ? String(a.consumerName).localeCompare(String(b.consumerName), 'fa') : R.sort === 'vol' ? cons(b) - cons(a) : String(a.consumerCode).localeCompare(String(b.consumerCode), 'en', { numeric: true });
+  const per = (R.m ? mN(R.m) + ' ' : '') + D(R.y);
+  const tbl = (head, rows) => `<div class="card" style="padding:0;margin-top:12px"><div class="table-wrap" style="border:none;overflow:auto"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr>${r.map((x, i) => `<td class="${i > 1 ? 'cell-mono' : ''}">${esc(x)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${head.length}"><div class="empty"><h4>${L('داده‌ای نیست','No data')}</h4></div></td></tr>`}</tbody></table></div></div>`;
+  let rep = null; const body = document.getElementById('rbody');
+  if (R.type === 'read' || R.type === 'abn') {
+    let rs = periodRs(R.y, R.m).filter(fil); if (R.type === 'abn') rs = rs.filter(r => stOf(r) !== 'ok'); rs.sort(srt);
+    const head = [L('کد','Code'), L('کنتور','Meter'), L('بخش','Section'), L('تاریخ','Date'), L('عدد قبلی','Previous'), L('عدد جدید','New'), L('حجم مصرفی m³','Volume m³'), L('روش','Method'), L('وضعیت','Status'), L('توضیحات','Notes')];
+    const rows = rs.map(r => [r.consumerCode, r.consumerName, gL(grpOf(r)), D(r.date || ''), modeOf(r) === 'meter' ? num(r.prevReading, 1) : '—', modeOf(r) === 'meter' && !r.closed ? num(r.newReading, 1) : '—', r.closed ? '—' : num(r.consumption, 1), modeL(r), stL(stOf(r)), r.notes || '']);
+    const tot = rs.reduce((s, r) => s + cons(r), 0), name = R.type === 'abn' ? L('گزارش کنتورهای غیرعادی','Abnormal meters') : L('گزارش کنتورهای قرائت‌شده','Meters read');
+    body.innerHTML = `<div class="grid kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="card kpi" style="margin:0"><div class="kpi-label">${L('تعداد','Count')}</div><div class="kpi-value">${D(rs.length)}</div></div><div class="card kpi" style="margin:0"><div class="kpi-label">${L('جمع حجم','Total volume')}</div><div class="kpi-value">${num(tot, 1)} <small>m³</small></div></div>${R.type === 'abn' ? Object.keys(ST).filter(k => k !== 'ok').map(k => `<div class="card kpi" style="margin:0"><div class="kpi-label">${stL(k)}</div><div class="kpi-value">${D(rs.filter(r => stOf(r) === k).length)}</div></div>`).join('') : ''}</div>` + tbl(head, rows);
+    rep = { title: name, subtitle: per, sections: [{ title: name, table: { head, rows: rows.concat([[L('جمع','Total'), '', '', '', '', '', num(tot, 1), '', '', '']]) } }] };
+  } else if (R.type === 'unread') {
+    const rs = periodRs(R.y, R.m); let ms = S.consumers.filter(x => x.status !== 'inactive' && (!R.g || x.group === R.g) && (!R.c || x.id === R.c) && !rs.some(r => r.consumerId === x.id));
+    ms = ms.sort(R.sort === 'name' ? byName : byCode);
+    const head = [L('کد','Code'), L('کنتور','Meter'), L('بخش','Section'), L('نوع','Type')], rows = ms.map(x => [x.code, x.name, gL(x.group), typeL(x)]);
+    body.innerHTML = tbl(head, rows); rep = { title: L('کنتورهای قرائت‌نشده','Unread meters'), subtitle: per, sections: [{ title: L('قرائت‌نشده','Unread'), table: { head, rows } }] };
+  } else {
+    const cur = agg(periodRs(R.y, R.m)), pm = R.m === 1 ? [R.y - 1, 12] : [R.y, (R.m || 13) - 1], pv = R.m ? agg(periodRs(pm[0], pm[1])) : agg(periodRs(R.y - 1, 0)), ly = R.m ? agg(periodRs(R.y - 1, R.m)) : pv;
+    const rs = periodRs(R.y, R.m).filter(r => (!R.g || grpOf(r) === R.g) && (!R.c || r.consumerId === R.c)), dist = cur.sales, diff = cur.buy - dist;
+    const dl = (a, b) => b > 0 ? num((a - b) / b * 100, 1) + '٪' : '—';
+    const kp = [{ label: L('کل تولید آب','Total production'), value: num(cur.buy, 0), unit: 'm³' }, { label: L('کل توزیع (جمع مصرف بخش‌ها)','Total distribution'), value: num(dist, 0), unit: 'm³' }, { label: L('اختلاف تولید و توزیع','Production − distribution'), value: num(diff, 0), unit: 'm³' }, { label: L('درصد اختلاف','Gap %'), value: cur.lossPct == null ? '—' : num(cur.lossPct, 1), unit: '%' }];
+    const gHead = [L('بخش','Section'), L('حجم m³','Volume m³'), L('سهم از توزیع','Share')], gRows = SALES.map(g => [gL(g), num(cur.by[g], 1), dist ? num(cur.by[g] / dist * 100, 1) + '٪' : '—']).concat([[L('جمع توزیع','Total distribution'), num(dist, 1), '']]);
+    const byC = {}; rs.filter(r => grpOf(r) !== 'buy').forEach(r => { byC[r.consumerId] = byC[r.consumerId] || { code: r.consumerCode, name: r.consumerName, g: grpOf(r), v: 0 }; byC[r.consumerId].v += cons(r); });
+    const cl = Object.values(byC).sort(R.sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'fa') : R.sort === 'code' ? (a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true }) : (a, b) => b.v - a.v);
+    const cHead = [L('کد','Code'), L('شرکت / مصرف‌کننده','Consumer'), L('بخش','Section'), L('حجم m³','Volume m³'), L('سهم','Share')], cRows = cl.map(x => [x.code, x.name, gL(x.g), num(x.v, 1), dist ? num(x.v / dist * 100, 1) + '٪' : '—']);
+    const pHead = [L('شاخص','Metric'), per, R.m ? L('ماه قبل','Prev. month') : L('سال قبل','Prev. year'), L('تغییر','Change'), R.m ? L('همین ماه سال قبل','Same month last year') : '', R.m ? L('تغییر','Change') : ''].filter((h, i) => h || i < 4);
+    const pr = (l, a, b, d) => { const r = [l, num(a, 0), num(b, 0), dl(a, b)]; if (R.m) r.push(num(d, 0), dl(a, d)); return r; };
+    const pRows = [pr(L('تولید','Production'), cur.buy, pv.buy, ly.buy), pr(L('توزیع / مصرف','Distribution'), cur.sales, pv.sales, ly.sales), pr(L('اختلاف','Gap'), cur.loss, pv.loss, ly.loss)].concat(SALES.map(g => pr(gL(g), cur.by[g], pv.by[g], ly.by[g])));
+    const mrows = Array.from({ length: 12 }, (_, i) => agg(periodRs(R.y, i + 1))), lbl = Array.from({ length: 12 }, (_, i) => mN(i + 1)), cc = cfg('bar', lbl, [ds('bar', L('تولید','Production'), mrows.map(x => +x.buy.toFixed(1)), '#1565c0'), ds('bar', L('توزیع','Distribution'), mrows.map(x => +x.sales.toFixed(1)), '#00a896')]);
+    const kh = kp.map(x => `<div class="card kpi" style="margin:0"><div class="kpi-label">${x.label}</div><div class="kpi-value">${x.value} <small>${x.unit}</small></div></div>`).join('');
+    body.innerHTML = `<div class="grid kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${kh}</div><div class="chart-card" style="margin-top:12px"><div class="ct">${L('تولید و توزیع ماه‌های سال','Production vs distribution by month')} ${D(R.y)}</div><div class="chart-box"><canvas id="m1"></canvas></div></div><h3 style="margin:14px 4px 0">${L('مقایسه دوره‌ها','Period comparison')}</h3>${tbl(pHead, pRows)}<h3 style="margin:14px 4px 0">${L('مصرف هر بخش','By section')}</h3>${tbl(gHead, gRows)}<h3 style="margin:14px 4px 0">${L('مصرف هر شرکت / مصرف‌کننده','By company / consumer')}</h3>${tbl(cHead, cRows)}`;
+    mk('m1', cc);
+    rep = { title: L('خلاصه مدیریتی آب','Water management summary'), subtitle: per, kind: 'mgmt', cc, sections: null, kp, pHead, pRows, gHead, gRows, cHead, cRows };
+  }
+  RK.bindExport(document.getElementById('ex'), async () => {
+    if (rep.kind !== 'mgmt') return { title: rep.title, subtitle: rep.subtitle, meta: [], sections: rep.sections };
+    let img = ''; try { img = await RK.chartImage(JSON.parse(JSON.stringify(rep.cc, (k, v) => v === '#8db3c2' ? '#52708a' : v)), 900, 340); } catch (e) {}
+    return { title: rep.title, subtitle: rep.subtitle, meta: [], sections: [{ title: L('شاخص‌های کل','Key figures'), kpis: rep.kp }, { title: L('تولید و توزیع ماه‌ها','Monthly'), chart: img }, { title: L('مقایسه دوره‌ها','Period comparison'), table: { head: rep.pHead, rows: rep.pRows } }, { title: L('مصرف هر بخش','By section'), table: { head: rep.gHead, rows: rep.gRows } }, { title: L('مصرف هر شرکت / مصرف‌کننده','By consumer'), table: { head: rep.cHead, rows: rep.cRows } }] };
+  }, () => 'meters-' + R.type + '-' + R.y + (R.m ? '-' + R.m : ''), toast);
 }
 
 /* reports */
@@ -249,7 +420,7 @@ const noAuth = () => { shownLang = getLang(); root.innerHTML = `<div class="card
 let navTry = 0;
 function applyNav(n) {
   const v = n && n.view; if (!v) return;
-  const ok = () => { if (S.ready && ['dash', 'reading', 'consumers', 'reports', 'log'].includes(v)) { if (allowedView(v)) { S.view = v; shell(); render(); } return true; } return false; };
+  const ok = () => { if (S.ready && ['dash', 'reading', 'consumers', 'mreports', 'reports', 'log'].includes(v)) { if (allowedView(v)) { S.view = v; shell(); render(); } return true; } return false; };
   if (ok()) return; clearTimeout(applyNav._t); navTry = 0;
   (function retry() { if (ok() || ++navTry > 40) return; applyNav._t = setTimeout(retry, 300); })();
 }
