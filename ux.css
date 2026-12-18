@@ -1,0 +1,14 @@
+/* ux.css v16 — additive: contrast >=4.5, text >=12px, touch targets >=40px, focus ring, reduced motion. Palette/fonts untouched. */
+body,body.dark-theme{--text-dim:var(--text-muted);--txt-3:var(--txt-2)}
+small,.nav-label,.sub,.role,.kpi-sub,.page-sub,.stat-label,.login-foot-note,.site-footer,.user-chip{font-size:12px!important}
+.sub,.role,.kpi-sub,.page-sub,.stat-label,.site-footer,.login-foot-note{opacity:1!important}
+.tb-btn,.menu-btn,.menu-toggle,.btn-sm,.xli-fab,#loginLang,#loginTheme,.btn{min-height:40px;min-width:40px}
+.xli-fab{background:#5b35e0!important}
+#goEntry,.notice a{display:inline-block;padding:8px 6px}
+html{overflow-x:clip}
+:focus-visible{outline:2px solid #f2a93b;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.nav-count,.badge,th,.app-footer{font-size:12px!important}
+.badge{color:color-mix(in srgb,currentColor 55%,var(--txt-1,var(--text,#0d2146)))!important}
+.sub{color:var(--text-muted,var(--txt-2))!important}
+.role-badge{color:var(--text,#0d2146)!important;font-size:12px!important}
