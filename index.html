@@ -283,7 +283,7 @@ button{font-family:inherit;}
 }
 </style>
 <link rel="stylesheet" href="aurora.css">
-<link rel="stylesheet" href="ux.css"></head>
+<script src="palettes.js"></script><link rel="stylesheet" href="themes.css"><link rel="stylesheet" href="ux.css"></head>
 <body>
 <div id="splash" aria-hidden="true"><div class="sp-rays"></div><div class="sp-glow"></div>
   <div class="sp-scene"><div class="sp-slab"><div class="sp-edge" style="transform:translateZ(-8px)"></div><div class="sp-edge" style="transform:translateZ(-6px)"></div><div class="sp-edge" style="transform:translateZ(-4px)"></div><div class="sp-edge" style="transform:translateZ(-2px)"></div><div class="sp-edge" style="transform:translateZ(0px)"></div><div class="sp-edge" style="transform:translateZ(2px)"></div><div class="sp-edge" style="transform:translateZ(4px)"></div><div class="sp-edge" style="transform:translateZ(6px)"></div><div class="sp-edge" style="transform:translateZ(8px)"></div><div class="sp-face sp-front"><img src="banner-logo.png" alt=""></div><div class="sp-face sp-back"><img src="banner-logo.png" alt=""></div></div></div>
@@ -371,7 +371,7 @@ function modeLabel(m){ return lang === 'en' ? m.en : m.fa; }
 
 function broadcast(){
   document.querySelectorAll('iframe').forEach(f => {
-    try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme() }, '*'); } catch(e){}
+    try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme(), rostampourPalette: (window.RPPal?RPPal.get():'') }, '*'); } catch(e){}
   });
 }
 function currentTheme(){ return document.body.classList.contains('dark-theme') ? 'dark' : 'light'; }
@@ -395,6 +395,8 @@ function setLang(l){
 }
 (function initPrefs(){
   try { if (localStorage.getItem('rostampour-theme') === 'dark') document.body.classList.add('dark-theme'); } catch(e){}
+  try { if (window.RPPal && RPPal.get()) document.body.classList.add('dark-theme'); } catch(e){}
+  setTimeout(() => { try { palUi(); } catch(e){} }, 0);
 })();
 
 /* ---------------- rail & frames ---------------- */
@@ -436,7 +438,7 @@ function activateMode(id){
     f.src = m.src; f.title = id;
     f.onload = () => {
       const l = document.getElementById('loading-' + id); if (l) l.remove();
-      try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme() }, '*'); } catch(e){}
+      try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme(), rostampourPalette: (window.RPPal?RPPal.get():'') }, '*'); } catch(e){}
     };
     wrap.appendChild(f);
   }
@@ -480,8 +482,9 @@ window.addEventListener('message', ev => {
   if (d.rostampourSync) { syncState[d.rostampourSync.src || '?'] = !!d.rostampourSync.pending; refreshSyncChip(); }
   if (d.rostampourReady) { sendNav(d.rostampourReady); }
   if (d.rostampourTheme === 'light' || d.rostampourTheme === 'dark') {
+    if (d.rostampourTheme === 'light' && window.RPPal) RPPal.set('');
     document.body.classList.toggle('dark-theme', d.rostampourTheme === 'dark');
-    broadcast();
+    palUi(); broadcast();
   }
   if (d.rostampourLang === 'fa' || d.rostampourLang === 'en') {
     if (d.rostampourLang !== lang) setLang(d.rostampourLang);
@@ -489,7 +492,19 @@ window.addEventListener('message', ev => {
 });
 
 /* ---------------- events ---------------- */
-function toggleTheme(){ setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); }
+const PAL_ORDER = ['light', 'dark', 'forest', 'sapphire', 'terracotta'];
+function palUi(){
+  const p = window.RPPal ? RPPal.get() : '';
+  ['themeBtn','loginTheme'].forEach(id => { const b = document.getElementById(id); if (b) { b.innerHTML = '🌓' + (p ? '<span class="pal-dot" style="margin-inline-start:6px"></span>' : ''); b.title = p ? RPPal.names[p] : (currentTheme() === 'dark' ? 'تیره' : 'روشن'); } });
+}
+function palToast(t){ let d = document.getElementById('palToast'); if (!d) { d = document.createElement('div'); d.id = 'palToast'; d.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(10,20,30,.92);color:#fff;border:1px solid #c9a45c;padding:9px 18px;border-radius:20px;z-index:99999;font-size:14px'; document.body.appendChild(d); } d.textContent = t; d.style.display = 'block'; clearTimeout(d._t); d._t = setTimeout(() => { d.style.display = 'none'; }, 1600); }
+function toggleTheme(){
+  const cur = (window.RPPal && RPPal.get()) || currentTheme();
+  const nx = PAL_ORDER[(PAL_ORDER.indexOf(cur) + 1) % PAL_ORDER.length];
+  if (nx === 'light' || nx === 'dark') { if (window.RPPal) RPPal.set(''); setTheme(nx); }
+  else { if (window.RPPal) RPPal.set(nx); setTheme('dark'); }
+  palUi(); palToast(nx === 'light' ? 'تم روشن' : nx === 'dark' ? 'تم تیره' : RPPal.names[nx]);
+}
 function toggleLang(){ setLang(lang === 'fa' ? 'en' : 'fa'); }
 document.getElementById('themeBtn').addEventListener('click', toggleTheme);
 document.getElementById('loginTheme').addEventListener('click', toggleTheme);

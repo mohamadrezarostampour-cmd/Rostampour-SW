@@ -1,0 +1,35 @@
+/* Rostampour — 3 optional colour themes layered on the dark theme (Enchanted Forest · Midnight Sapphire · Burnt Terracotta). Active only when html[data-palette] is set. */
+html[data-palette="forest"] body.dark-theme{
+  --bg:#07120d; --bg-elev:#0c1d15; --panel:rgba(16,38,29,.80); --panel-2:rgba(9,24,18,.78);
+  --border:rgba(170,210,190,.13); --border-strong:rgba(170,210,190,.26);
+  --text:#eaf3ee; --text-muted:#9db5a8; --text-dim:#6b8478;
+  --accent:#4fae88; --accent-2:#2b7a5c; --accent-soft:rgba(79,174,136,.16);
+  --teal:#4fae88; --blue:#2b7a5c; --coral:#d8b36a; --mc:#4fae88; --gold:#c9a45c;
+  --nav:#08140f; --nav-2:#1d4a3a; --hover:rgba(255,255,255,.04);
+  --aur1:rgba(201,164,92,.10); --aur2:rgba(47,122,92,.34); --aur3:rgba(30,80,62,.45); --aur4:rgba(58,64,62,.38);
+  --spA:#12402f; --spB:#050d09; --spC:#6fcaa2; --bg-0:var(--bg); --bg-1:var(--panel); --bg-2:var(--panel); --bg-3:var(--panel-2); --line:var(--border); --line-soft:var(--border); --txt-1:var(--text); --txt-2:var(--text-muted); --txt-3:var(--text-muted); --warn:#f2b04a; --danger:#ff6f73; --ok:#3fcf9b; --amber:#f2b04a; --red:#ff6f73; --green:#3fcf9b; --violet:#9b87ff; }
+html[data-palette="sapphire"] body.dark-theme{
+  --bg:#060c1b; --bg-elev:#0a1730; --panel:rgba(13,33,68,.80); --panel-2:rgba(8,20,45,.78);
+  --border:rgba(160,195,245,.14); --border-strong:rgba(160,195,245,.27);
+  --text:#eaf1ff; --text-muted:#9db3d8; --text-dim:#6781ab;
+  --accent:#5b9be6; --accent-2:#2c5fae; --accent-soft:rgba(91,155,230,.16);
+  --teal:#5b9be6; --blue:#2c5fae; --coral:#d6b07a; --mc:#5b9be6; --gold:#cfa66a;
+  --nav:#070f22; --nav-2:#16407f; --hover:rgba(255,255,255,.04);
+  --aur1:rgba(207,166,106,.10); --aur2:rgba(44,95,174,.40); --aur3:rgba(20,50,120,.50); --aur4:rgba(40,42,48,.40);
+  --spA:#133a78; --spB:#040a18; --spC:#7fb2f0; --bg-0:var(--bg); --bg-1:var(--panel); --bg-2:var(--panel); --bg-3:var(--panel-2); --line:var(--border); --line-soft:var(--border); --txt-1:var(--text); --txt-2:var(--text-muted); --txt-3:var(--text-muted); --warn:#f2b04a; --danger:#ff6f73; --ok:#3fcf9b; --amber:#f2b04a; --red:#ff6f73; --green:#3fcf9b; --violet:#9b87ff; }
+html[data-palette="terracotta"] body.dark-theme{
+  --bg:#110a07; --bg-elev:#1b100b; --panel:rgba(42,24,17,.82); --panel-2:rgba(27,15,10,.80);
+  --border:rgba(240,195,170,.13); --border-strong:rgba(240,195,170,.26);
+  --text:#f6ece6; --text-muted:#c4a89a; --text-dim:#8c7165;
+  --accent:#e0825a; --accent-2:#b0522e; --accent-soft:rgba(224,130,90,.17);
+  --teal:#e0825a; --blue:#b0522e; --coral:#e9a07c; --mc:#e0825a; --gold:#d9b27a;
+  --nav:#120b08; --nav-2:#5e2b17; --hover:rgba(255,255,255,.04);
+  --aur1:rgba(217,178,122,.10); --aur2:rgba(176,82,46,.36); --aur3:rgba(110,48,24,.46); --aur4:rgba(36,30,30,.45);
+  --spA:#5a2814; --spB:#0a0504; --spC:#f0a07c; --bg-0:var(--bg); --bg-1:var(--panel); --bg-2:var(--panel); --bg-3:var(--panel-2); --line:var(--border); --line-soft:var(--border); --txt-1:var(--text); --txt-2:var(--text-muted); --txt-3:var(--text-muted); --warn:#f2b04a; --danger:#ff6f73; --ok:#3fcf9b; --amber:#f2b04a; --red:#ff6f73; --green:#3fcf9b; --violet:#9b87ff; }
+html[data-palette] body.dark-theme{background:radial-gradient(1100px 650px at 88% -8%,var(--aur2),transparent 62%),radial-gradient(900px 520px at 0% 100%,var(--aur3),transparent 62%),var(--bg)!important}
+html[data-palette] body.dark-theme .nav-item.active{background:linear-gradient(135deg,var(--accent-soft),transparent)!important;border-color:var(--gold)!important}
+html[data-palette] body.dark-theme .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2))!important;color:#fff!important}
+html[data-palette] body.dark-theme .brand-logo{border-color:var(--gold)!important}
+html[data-palette] body.dark-theme .page-title::after{content:'';display:block;width:34px;height:2px;margin-top:6px;background:var(--gold);border-radius:2px;opacity:.85}
+html[data-palette] .notice a{color:var(--gold)!important;font-weight:700}
+html[data-palette] .pal-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--gold);background:linear-gradient(135deg,var(--accent) 0 55%,var(--bg-elev) 55%)}

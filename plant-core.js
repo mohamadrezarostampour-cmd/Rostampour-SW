@@ -259,7 +259,9 @@ export function startPlant(spec) {
   /* ---------------- chart helpers ---------------- */
   const dark = () => document.body.classList.contains('dark-theme');
   const axisC = () => dark() ? '#8db3c2' : '#52708a', gridC = () => dark() ? 'rgba(255,255,255,0.07)' : 'rgba(10,50,65,0.08)';
-  const PAL = ['#1565c0', '#00a896', '#ff7a59', '#f5a524', '#7c5cff', '#1f9d76', '#d43439', '#00b8d9'];
+  const PAL0 = ['#1565c0', '#00a896', '#ff7a59', '#f5a524', '#7c5cff', '#1f9d76', '#d43439', '#00b8d9'], PAL = PAL0.slice();
+  const cssv = (n, d) => { try { return getComputedStyle(document.body).getPropertyValue(n).trim() || d; } catch (e) { return d; } };
+  const syncPal = () => { const p = document.documentElement.getAttribute('data-palette'); if (p && dark()) { PAL[0] = cssv('--accent', PAL0[0]); PAL[1] = cssv('--gold', PAL0[1]); PAL[2] = cssv('--coral', PAL0[2]); } else { for (let i = 0; i < 3; i++) PAL[i] = PAL0[i]; } };
   function chartCfg(type, labels, sets, o) {
     o = o || {};
     return { type, data: { labels, datasets: sets }, options: Object.assign({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -898,9 +900,10 @@ export function startPlant(spec) {
      ===================================================================== */
   function applyTheme(m) { document.body.classList.toggle('dark-theme', m === 'dark'); }
   try { if (localStorage.getItem('rostampour-theme') === 'dark') applyTheme('dark'); } catch (e) { }
+  syncPal();
   window.addEventListener('message', (ev) => {
     const d = ev.data || {};
-    if (d.rostampourTheme) { applyTheme(d.rostampourTheme); try { localStorage.setItem('rostampour-theme', d.rostampourTheme); } catch (e) { } if (S.ready) renderCurrent(); }
+    if (d.rostampourTheme || 'rostampourPalette' in d) { if (d.rostampourTheme) applyTheme(d.rostampourTheme); syncPal(); try { if (d.rostampourTheme) localStorage.setItem('rostampour-theme', d.rostampourTheme); } catch (e) { } if (S.ready) renderCurrent(); }
     if (d.rostampourNav) applyNav(d.rostampourNav);
     if (d.rostampourLang) { try { localStorage.setItem('rostampour-lang', d.rostampourLang); } catch (e) { } if (d.rostampourLang !== shownLang) { if (S.ready) { shell(); renderCurrent(); } else noAuth(); } }
   });
